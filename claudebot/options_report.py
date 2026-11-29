@@ -122,7 +122,9 @@ def build(data_dir=DATA, cfg_dir=os.path.join(ROOT, "claudebot")):
         g = lambda z: f"{z['trades']} trades, {int(z['winRatePct'] + 0.5)}% wins, {z['avgRetPct']:+.1f}% average" if z.get("trades") else "no trades"
         w = lambda z: f"{z['wideGap']['avgRetPct']:+.1f}%" if z.get("trades") else "n/a"
         near_ok = all((near.get(k) or {}).get("trades") and near[k]["avgRetPct"] > 0 and near[k]["wideGap"]["avgRetPct"] > 0 for k in ("train", "test"))
-        sp_ = paper_stats([x for st in (csp.get("strategies") or {}).values() for x in st.get("trades") or []])
+        sts = csp.get("strategies") or {}
+        sp_ = paper_stats((sts.get("cheapstock") or {}).get("trades") or [])
+        spl = paper_stats((sts.get("cheapstock_live") or {}).get("trades") or [])     # live-rule mirror (CEO 2026-11-29), not pooled
         n_near = sum((near.get(k) or {}).get("trades", 0) for k in ("train", "test"))
         rows.append({
             "id": "cheapstocks", "verdict": "held up" if cs.get("verdict") == "held up" else "mixed" if near_ok else "lost",
@@ -133,7 +135,9 @@ def build(data_dir=DATA, cfg_dir=os.path.join(ROOT, "claudebot")):
                        f"(with a wide buy/sell gap: {w(near.get('train') or {})} and {w(near.get('test') or {})}). Calls further from the price lost in both periods.",
             "secondLook": f"Thin evidence: {n_near} trades on a handful of names, a few big winners made most of the profit, earnings dates were not skipped, "
                           f"and only about one signal in five had a call that close to the price for ${cs.get('capUsd', cap):.0f} or less.",
-            "paper": (f"{sp_['trades']} paper trades, net {money(sp_['netUsd'])}" if sp_["trades"] else "0 paper trades so far (the near-the-price version starts its forward test tonight)"),
+            "paper": (f"{sp_['trades']} paper trades, net {money(sp_['netUsd'])}" if sp_["trades"] else "0 paper trades so far (the near-the-price version starts its forward test tonight)")
+                     + (f"; with the live desk's quote filters and exits: {spl['trades']} paper trades, net {money(spl['netUsd'])}" if spl["trades"]
+                        else "; with the live desk's quote filters and exits: 0 paper trades so far"),
             "affordable": True, "canBuy": "Yes",
             "status": ("The call within 3% of the price is LIVE by board order (2026-11-11), ahead of its paper test; the paper desk keeps measuring"
                        if live_rule("cheapStock") else "Paper test at live prices")})
