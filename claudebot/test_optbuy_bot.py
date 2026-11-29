@@ -8,8 +8,10 @@ for _rc in cfg["rules"].values(): _rc["enabled"] = True    # scenarios exercise 
 # the live file must carry exactly what the board approved
 assert set(cfg["rules"]) == {"cheapStock", "index"} and all(rc["boardApproval"]["approvalId"] for rc in cfg["rules"].values())
 assert cfg["rules"]["index"]["symbols"] == ["SPY", "QQQ", "IWM"] and cfg["rules"]["cheapStock"]["maxStockPrice"] == 25 and cfg["rules"]["cheapStock"]["strikeWithinPct"] == 3
-# board 2026-11-20 live terms: one option, up to $25, sell at +10%, premium stop -30%
-assert cfg["risk"]["maxPremiumUsd"] == 25 and cfg["risk"]["maxOpenPositions"] == 1 and cfg["risk"]["minCashAfterUsd"] >= 1
+# board 2026-11-20 live terms: one option, sell at +10%, premium stop -30%. Board 2026-11-24 ("Let options use all
+# cash", commit bdc82e75) lifted the $25 / 35% limits to free cash minus $1. Pinned exactly so any further raise fails here.
+assert cfg["risk"]["maxPremiumUsd"] == 1000 and cfg["risk"]["maxPctOfAccount"] == 100 and cfg["risk"]["maxTotalPctOfAccount"] == 100
+assert cfg["risk"]["maxOpenPositions"] == 1 and cfg["risk"]["minCashAfterUsd"] >= 1 and cfg["risk"]["cashIsTheCap"] is True
 assert cfg["exit"]["takeProfitPct"] == 10 and cfg["exit"]["premiumStopPct"] == 30
 LIVE_EXIT = dict(cfg["exit"])
 for _k in ("takeProfitPct", "premiumStopPct"): cfg["exit"].pop(_k)
