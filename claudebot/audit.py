@@ -138,8 +138,14 @@ def run(now=None):
     # exact symbol + entry time so it cannot cover any other or any later position. Remove once it is sold.
     legacy = [p_ for p_ in dps if (p_.get("symbol"), p_.get("enteredAt")) in LEGACY_OVERSIZE]
     newer = [p_ for p_ in dps if p_ not in legacy]
+    # A position may be in a core dip fund, or in a fund listed by an edge rule (Double 7s, 3-down-days) that is
+    # switched on AND carries a recorded board approval. Edges without approval never widen the allowed list.
+    dip_allowed = set(dcfg.get("symbols", []))
+    for _er in (dcfg.get("edges") or {}).values():
+        if _er.get("enabled") and (_er.get("boardApproval") or {}).get("approvalId"):
+            dip_allowed.update(_er.get("symbols", []))
     g.check("dip", "Dip positions within limits", len(dps) <= min(5, dr.get("maxOpenPositions", 1)) and len(set(syms_)) == len(syms_)
-            and all(p_.get("symbol") in dcfg.get("symbols", []) for p_ in dps)
+            and all(p_.get("symbol") in dip_allowed for p_ in dps)
             and all((p_.get("usd", 999) <= 30 or (p_.get("pctOfAccount") or 99) <= 25.5) for p_ in newer),
             "no open positions" if not dps else ", ".join(f"{p_['symbol']} ${p_.get('usd')}" for p_ in dps))
     for p_ in legacy:
