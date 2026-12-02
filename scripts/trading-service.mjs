@@ -4,8 +4,8 @@
  *
  * Runs the existing executor (scripts/chatgpt-executor.mjs) on a timer during
  * US regular market hours. It places no orders itself and cannot bypass any
- * executor gate. Paper mode is the default; live mode still needs the
- * executor's own sentinel, fresh capability attestation, and admission gates.
+ * executor gate. This worker is a paper scheduler only; the executor rejects
+ * live mode even if legacy environment opt-ins remain set.
  *
  * Fail-closed: the kill switch, stale dispatch data, a failed data refresh, or
  * repeated executor failures stop all ticks and send an alert. A halted service

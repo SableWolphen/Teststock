@@ -25,6 +25,8 @@ from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+from forward_gap import record as record_forward_gap
 LEDGER = os.path.join(ROOT, "docs", "data", "claudebot-daytrade-paper.json")
 BT = os.path.join(ROOT, "docs", "data", "claudebot-daytrade-backtest.json")
 POSITION_USD = 25.0
@@ -79,11 +81,14 @@ def stats(trades):
 def run(inp, led, now=None):
     now = now or datetime.now(timezone.utc)
     day = inp["date"]
-    if day in led.get("days", []):
-        return {"status": "skip", "detail": f"{day} already recorded"}
     syms = parse(inp)
-    complete = [s for s, v in syms.items() if v["bars"] and dtb.hm(v["bars"][-1]) >= dtb.EXIT_HM[0] * 60 + dtb.EXIT_HM[1]]
+    gap_recorded = record_forward_gap(led, day, syms, now)
+    if day in led.get("days", []):
+        return {"status": "ok" if gap_recorded else "skip", "detail": f"{day} forward gap recorded" if gap_recorded else f"{day} already recorded"}
+    complete = [s for s, v in syms.items() if s != "VOO" and v["bars"] and dtb.hm(v["bars"][-1]) >= dtb.EXIT_HM[0] * 60 + dtb.EXIT_HM[1]]
     if not complete:
+        if gap_recorded:
+            return {"status": "ok", "detail": f"{day} forward gap recorded"}
         return {"status": "wait", "detail": "today's bars don't reach 15:40 ET yet; run again at the 2:44 PM CT check"}
     cfg = settings()
     led.setdefault("strategies", {})

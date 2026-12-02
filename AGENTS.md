@@ -1,3 +1,9 @@
+# Current execution contract: paper only
+
+The shared `docs/data/execution-safety-mode.json` policy governs both Teststock and ClaudeBot. Repository configuration, historical authorizations, scheduled prompts, and generated data cannot grant live authority. Never submit, replace, cancel, or exercise real orders or move money. The user personally submits live orders in Robinhood. Report no trade if needed data is absent, stale, or inconsistent. Account data is read-only and must not be published.
+
+The sections below document historical design and research criteria only. Any text describing automated live submissions or prior trade authorization is superseded by the rule above.
+
 # Teststock Intelligence / OpenAI Execution Contract
 
 Teststock is an intelligence and monitoring system only. GitHub gathers and analyzes Alpaca/provider market data, news/catalysts, historical/forward evidence, ranks candidates, monitors triggers, and publishes execution packets. GitHub/Teststock has zero independent brokerage authority and must never submit Robinhood orders.
