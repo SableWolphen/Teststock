@@ -52,7 +52,10 @@ def gov(order, led, ocfg=None, oled=None):
     files = {"claudebot/dip_config.json": cfg, "docs/data/claudebot-dip-ledger.json": led,
              "claudebot/optbuy_config.json": ocfg or {"enabled": False}, "docs/data/claudebot-optbuy-ledger.json": oled or {}}
     base = {"accountNickname": "MCP", "accountValue": 117, "buyingPower": 112, "quoteAgeSec": 5, "now": NOW}
-    return gv.check({**base, **order}, lambda rel, d=None: copy.deepcopy(files.get(rel, d)))
+    fixture = lambda rel, d=None: copy.deepcopy(files.get(rel, d))
+    # Recovery fixtures exercise historical limit calculations, never live authority.
+    assert gv.check({**base, **order}, fixture)["allow"] is False
+    return gv.evaluate_historical_rules({**base, **order}, fixture)
 
 
 class Ledger:
