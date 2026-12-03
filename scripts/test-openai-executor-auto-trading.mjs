@@ -36,9 +36,12 @@ test('paper executor never writes; env overrides and probe combinations cannot e
 });
 
 test('ClaudeBot governor denies buys and sells under the same shared policy',()=>{
+  const python=process.env.PYTHON || (process.platform==='win32'?'python':'python3');
   for (const side of ['buy','sell']) {
-    const result=spawnSync('python3',['claudebot/governor.py','check',JSON.stringify({desk:'dip',side,symbol:'VOO'})],{encoding:'utf8'});
-    assert.equal(result.status,1,result.stderr);
+    const result=spawnSync(python,['claudebot/governor.py','check',JSON.stringify({desk:'dip',side,symbol:'VOO'})],{encoding:'utf8'});
+    assert.ifError(result.error);
+    assert.equal(result.status,1,`${python} unexpected status: ${result.stderr || result.stdout || '(no output)'}`);
+    assert.ok(result.stdout?.trim(),`${python} returned no governor JSON: ${result.stderr || '(no stderr)'}`);
     assert.equal(JSON.parse(result.stdout).allow,false);
     assert.match(result.stdout,/PAPER_ONLY/);
   }

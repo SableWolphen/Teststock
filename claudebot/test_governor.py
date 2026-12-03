@@ -1,4 +1,4 @@
-"""Tests for the independent risk governor."""
+"""Tests for the paper-only gate and historical rule diagnostics."""
 import os
 import sys
 
@@ -19,7 +19,7 @@ BASE = {"accountNickname": "MCP", "accountValue": 117, "buyingPower": 92, "quote
 
 
 def chk(**kw):
-    return g.check({**BASE, **kw}, L)
+    return g.evaluate_historical_rules({**BASE, **kw}, L)
 
 
 assert chk(desk="dip", side="buy", symbol="SPY", usd=25)["allow"]
@@ -96,4 +96,15 @@ assert chk(desk="spread", side="sell", symbol="IWM", quantity="1")["allow"] is F
 assert chk(desk="crypto", side="buy", symbol="BTC", usd=10)["allow"] is False
 DATA["docs/data/claudebot-dip-ledger.json"]["positions"].append({"symbol": "SPY", "usd": 25, "entryPrice": 600})
 assert chk(desk="dip", side="buy", symbol="SPY", usd=25)["allow"] is False                # at max open (2)
-print("governor tests passed")
+policy_path = "docs/data/execution-safety-mode.json"
+policy = {"schemaVersion": 1, "mode": "PAPER_ONLY", "brokerWritesAllowed": False,
+          "manualOrderSubmission": "USER_ONLY"}
+for fixture in (policy, None, {**policy, "brokerWritesAllowed": True},
+                {**policy, "schemaVersion": True}, "invalid"):
+    for desk in ("dip", "optbuy", "spread", "park", "crypto"):
+        for side in ("buy", "sell"):
+            blocked = g.check({**BASE, "desk": desk, "side": side, "symbol": "SPY"},
+                              lambda rel, default=None: fixture if rel == policy_path else default)
+            assert blocked["allow"] is False and "PAPER_ONLY" in blocked["reasons"][0], blocked
+
+print("paper-only governor gate and historical rule tests passed")
