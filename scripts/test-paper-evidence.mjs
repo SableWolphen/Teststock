@@ -33,3 +33,47 @@ test('broker dollar P&L is unavailable when incomplete or not confirmed', () => 
   assert.equal(evidenceView({real:{...confirmed,overall:{...confirmed.overall,realizedPnlDollars:null}}}).brokerValue,'Unavailable');
   assert.equal(evidenceView({real:{...confirmed,dataQuality:{...confirmed.dataQuality,closedStockJournalRows:2}}}).brokerValue,'Unavailable');
 });
+
+function forwardRows(n, net, stress, voo=0) {
+  let equity=100, stressEquity=100, tradeCount=0;
+  const sessions=Array.from({length:n}, (_,i)=>{
+    const gain=net(i), higher=stress(i);
+    const trades=gain || higher ? [{netPnlUsd:gain,stressPnlUsd:higher}] : [];
+    tradeCount+=trades.length;
+    equity+=gain;
+    stressEquity+=higher;
+    return {date:new Date(Date.UTC(2026,11,3+i)).toISOString().slice(0,10),
+      trades,equityUsd:equity,stressEquityUsd:stressEquity,vooEquityUsd:100+voo};
+  });
+  return {source:'FORWARD_PAPER_ONLY',rules:{version:'gap-v1',startingCashUsd:100,
+    baseCostBpsPerSide:10,stressCostBpsPerSide:20},sessions,
+    summary:{sessions:n,trades:tradeCount,netPnlUsd:equity-100,stressNetPnlUsd:stressEquity-100,
+      vooPnlUsd:voo,cashPnlUsd:0}};
+}
+const gate = forwardGap => evidenceView({policy,paper:{...paper,forwardGap}});
+
+test('reliability screen refuses small samples, including enough sessions but no trades', () => {
+  assert.equal(gate().reliabilityLabel,'Awaiting forward data');
+  assert.equal(gate(forwardRows(19,()=>1,()=>0.5)).reliabilityLabel,'Not enough evidence');
+  assert.equal(gate(forwardRows(20,()=>0,()=>0)).reliabilityLabel,'Not enough evidence');
+});
+test('reliability screen rejects duplicate sessions and unsupported totals', () => {
+  const duplicate=forwardRows(20,()=>1,()=>0.5);
+  duplicate.sessions[1].date=duplicate.sessions[0].date;
+  assert.equal(gate(duplicate).reliabilityLabel,'Evidence unavailable');
+  const incorrect=forwardRows(20,()=>1,()=>0.5);
+  incorrect.summary.stressNetPnlUsd=500;
+  assert.equal(gate(incorrect).reliabilityLabel,'Evidence unavailable');
+});
+test('beating cash alone does not pass and neither does a single lucky day', () => {
+  assert.match(gate(forwardRows(20,()=>1,()=>0.5,21)).reliabilityDetail,/did not beat both/);
+  const result=gate(forwardRows(20,i=>i===0 ? 40 : -1,i=>i===0 ? 39 : -1.5));
+  assert.equal(result.reliabilityLabel,'Paper screen not met');
+  assert.match(result.reliabilityDetail,/removing the best day/);
+});
+test('a passing preliminary screen never changes order status', () => {
+  const result=gate(forwardRows(20,()=>1,()=>0.5,8));
+  assert.equal(result.reliabilityLabel,'Preliminary paper screen met');
+  assert.equal(result.orderStatus,'No trade · Paper only');
+  assert.match(result.reliabilityDetail,/not live approval/);
+});

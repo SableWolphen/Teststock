@@ -1,3 +1,4 @@
+import {paperReliability} from './paper-reliability.mjs?v=1';
 const confirmFillSource = 'ROBINHOOD_CONFIRMED_REAL_FILLS_ONLY';
 const money = new Intl.NumberFormat('en-US', { style:'currency', currency:'USD', signDisplay:'exceptZero' });
 const marketTime = new Intl.DateTimeFormat('en-US', { dateStyle:'medium', timeStyle:'short', timeZone:'America/New_York' });
@@ -34,6 +35,8 @@ export function evidenceView({policy, paper, real, dispatch} = {}) {
       + ' · Updated ' + dateText(f.updatedAt)
     : 'The frozen gap test starts with fresh sessions. The historical replay does not count.';
 
+  const reliability = paperReliability(paper?.forwardGap);
+
   const verified = real?.sourceOfTruth === confirmFillSource ? real.overall : null;
   const quality = real?.dataQuality;
   const full = verified && count(verified.realizedPnlSamples) && verified.realizedPnlSamples > 0 &&
@@ -50,13 +53,14 @@ export function evidenceView({policy, paper, real, dispatch} = {}) {
     ? 'Trade evidence published ' + dateText(dispatch.boardPublishedAt) + '. A fresh report does not verify live brokerage access.'
     : 'Published trade-evidence timestamp unavailable.';
   return {orderStatus, orderDetail, replayValue, replayDetail, forwardValue, forwardDetail,
-    brokerValue, brokerDetail, marketEvidence};
+    brokerValue, brokerDetail, marketEvidence, reliabilityLabel:reliability.label, reliabilityDetail:reliability.detail};
 }
 
 const fields = {
   orderStatus:'paper-order-status', orderDetail:'paper-order-detail', replayValue:'paper-replay-value',
   replayDetail:'paper-replay-detail', forwardValue:'paper-forward-value', forwardDetail:'paper-forward-detail',
-  brokerValue:'paper-broker-value', brokerDetail:'paper-broker-detail', marketEvidence:'paper-market-evidence'
+  brokerValue:'paper-broker-value', brokerDetail:'paper-broker-detail', marketEvidence:'paper-market-evidence',
+  reliabilityLabel:'paper-reliability-label', reliabilityDetail:'paper-reliability-detail'
 };
 
 async function published(path) {
