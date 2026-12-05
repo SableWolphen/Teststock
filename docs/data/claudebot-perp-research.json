@@ -1,0 +1,935 @@
+{
+ "schemaVersion": 1,
+ "generatedAt": "2026-12-05T10:33:41.673960Z",
+ "note": "RESEARCH ONLY. Bitcoin perpetual futures replayed on hourly Coinbase BTC-USD bars through the paper desk's engine. Perpetuals use leverage, which the live rules forbid, and the bot has no perpetuals order tool: a rule that passes becomes a board proposal, never a live switch.",
+ "dataSource": {
+  "prices": "Coinbase BTC-USD hourly candles",
+  "firstBar": "2019-01-01T00:00:00+00:00",
+  "lastBar": "2026-12-05T09:00:00+00:00",
+  "bars": 69490,
+  "funding": "constant 0.01% per 8 hours (BitMEX history unreachable)"
+ },
+ "assumptions": {
+  "marginPerTradeUsd": 17.0,
+  "costPerSidePct": 0.1,
+  "stress": "costs doubled and an extra 0.01% per 8 hours charged against every position",
+  "maintenanceMarginPct": 0.5,
+  "feeNote": "Robinhood's perpetual fee is unknown here; 0.10% per side is an assumption."
+ },
+ "gates": "30+ trades, profit factor >= 1.3 AND net profit in BOTH to-2022 and 2023-now, net profit with doubled costs, bootstrap lower bound > $0, zero liquidations",
+ "baselines": {
+  "noTradeUsd": 0.0,
+  "spotHoldPct": 1099.4,
+  "spotHoldOn17Usd": 186.89
+ },
+ "results": [
+  {
+   "id": "trend3h_1x",
+   "strategy": "trend3h",
+   "name": "Follow the 3-hour trend (always in, flips long/short)",
+   "leverage": 1,
+   "all": {
+    "trades": 22394,
+    "wins": 5004,
+    "winRatePct": 22.3,
+    "pnlUsd": -788.9,
+    "profitFactor": 0.54,
+    "worstUsd": -2.53,
+    "maxDrawdownUsd": 793.84,
+    "avgTradeLow95Usd": -0.0373
+   },
+   "to-2022": {
+    "trades": 11403,
+    "wins": 2624,
+    "winRatePct": 23.0,
+    "pnlUsd": -419.74,
+    "profitFactor": 0.58,
+    "worstUsd": -2.53,
+    "maxDrawdownUsd": 419.77,
+    "avgTradeLow95Usd": -0.0401
+   },
+   "2023-now": {
+    "trades": 10991,
+    "wins": 2380,
+    "winRatePct": 21.7,
+    "pnlUsd": -369.16,
+    "profitFactor": 0.49,
+    "worstUsd": -0.7,
+    "maxDrawdownUsd": 374.07,
+    "avgTradeLow95Usd": -0.0359
+   },
+   "last-90d": {
+    "trades": 672,
+    "wins": 161,
+    "winRatePct": 24.0,
+    "pnlUsd": -19.94,
+    "profitFactor": 0.53,
+    "worstUsd": -0.7,
+    "maxDrawdownUsd": 24.85,
+    "avgTradeLow95Usd": -0.0405
+   },
+   "pnlDoubleCostUsd": -1565.06,
+   "liquidations": 0,
+   "fundingPaidUsd": 0.37,
+   "gatePassed": false
+  },
+  {
+   "id": "trend3h_3x",
+   "strategy": "trend3h",
+   "name": "Follow the 3-hour trend (always in, flips long/short)",
+   "leverage": 3,
+   "all": {
+    "trades": 22394,
+    "wins": 5006,
+    "winRatePct": 22.4,
+    "pnlUsd": -2366.71,
+    "profitFactor": 0.54,
+    "worstUsd": -7.58,
+    "maxDrawdownUsd": 2381.52,
+    "avgTradeLow95Usd": -0.1118
+   },
+   "to-2022": {
+    "trades": 11403,
+    "wins": 2626,
+    "winRatePct": 23.0,
+    "pnlUsd": -1259.23,
+    "profitFactor": 0.58,
+    "worstUsd": -7.58,
+    "maxDrawdownUsd": 1259.31,
+    "avgTradeLow95Usd": -0.1204
+   },
+   "2023-now": {
+    "trades": 10991,
+    "wins": 2380,
+    "winRatePct": 21.7,
+    "pnlUsd": -1107.48,
+    "profitFactor": 0.49,
+    "worstUsd": -2.11,
+    "maxDrawdownUsd": 1122.21,
+    "avgTradeLow95Usd": -0.1076
+   },
+   "last-90d": {
+    "trades": 672,
+    "wins": 161,
+    "winRatePct": 24.0,
+    "pnlUsd": -59.83,
+    "profitFactor": 0.53,
+    "worstUsd": -2.1,
+    "maxDrawdownUsd": 74.56,
+    "avgTradeLow95Usd": -0.1215
+   },
+   "pnlDoubleCostUsd": -4695.2,
+   "liquidations": 0,
+   "fundingPaidUsd": 1.07,
+   "gatePassed": false
+  },
+  {
+   "id": "trend3h_10x",
+   "strategy": "trend3h",
+   "name": "Follow the 3-hour trend (always in, flips long/short)",
+   "leverage": 10,
+   "all": {
+    "trades": 22393,
+    "wins": 5007,
+    "winRatePct": 22.4,
+    "pnlUsd": -7878.35,
+    "profitFactor": 0.54,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 7927.73,
+    "avgTradeLow95Usd": -0.3737
+   },
+   "to-2022": {
+    "trades": 11402,
+    "wins": 2626,
+    "winRatePct": 23.0,
+    "pnlUsd": -4186.74,
+    "profitFactor": 0.58,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 4187.0,
+    "avgTradeLow95Usd": -0.3997
+   },
+   "2023-now": {
+    "trades": 10991,
+    "wins": 2381,
+    "winRatePct": 21.7,
+    "pnlUsd": -3691.61,
+    "profitFactor": 0.49,
+    "worstUsd": -7.04,
+    "maxDrawdownUsd": 3740.73,
+    "avgTradeLow95Usd": -0.3587
+   },
+   "last-90d": {
+    "trades": 672,
+    "wins": 161,
+    "winRatePct": 24.0,
+    "pnlUsd": -199.42,
+    "profitFactor": 0.53,
+    "worstUsd": -7.0,
+    "maxDrawdownUsd": 248.55,
+    "avgTradeLow95Usd": -0.4051
+   },
+   "pnlDoubleCostUsd": -15638.58,
+   "liquidations": 3,
+   "fundingPaidUsd": 3.52,
+   "gatePassed": false
+  },
+  {
+   "id": "dip1h_1x",
+   "strategy": "dip1h",
+   "name": "Buy a 1.5% hourly drop, 2% stop / 2% target, out after 4 hours",
+   "leverage": 1,
+   "all": {
+    "trades": 1097,
+    "wins": 491,
+    "winRatePct": 44.8,
+    "pnlUsd": -67.72,
+    "profitFactor": 0.59,
+    "worstUsd": -0.37,
+    "maxDrawdownUsd": 67.81,
+    "avgTradeLow95Usd": -0.0743
+   },
+   "to-2022": {
+    "trades": 787,
+    "wins": 347,
+    "winRatePct": 44.1,
+    "pnlUsd": -51.51,
+    "profitFactor": 0.59,
+    "worstUsd": -0.37,
+    "maxDrawdownUsd": 51.64,
+    "avgTradeLow95Usd": -0.0822
+   },
+   "2023-now": {
+    "trades": 310,
+    "wins": 144,
+    "winRatePct": 46.5,
+    "pnlUsd": -16.21,
+    "profitFactor": 0.6,
+    "worstUsd": -0.37,
+    "maxDrawdownUsd": 16.82,
+    "avgTradeLow95Usd": -0.0755
+   },
+   "last-90d": {
+    "trades": 20,
+    "wins": 7,
+    "winRatePct": 35.0,
+    "pnlUsd": -2.83,
+    "profitFactor": 0.34,
+    "worstUsd": -0.37,
+    "maxDrawdownUsd": 2.95,
+    "avgTradeLow95Usd": -0.2388
+   },
+   "pnlDoubleCostUsd": -105.69,
+   "liquidations": 0,
+   "fundingPaidUsd": 0.68,
+   "gatePassed": false
+  },
+  {
+   "id": "dip1h_3x",
+   "strategy": "dip1h",
+   "name": "Buy a 1.5% hourly drop, 2% stop / 2% target, out after 4 hours",
+   "leverage": 3,
+   "all": {
+    "trades": 1097,
+    "wins": 491,
+    "winRatePct": 44.8,
+    "pnlUsd": -203.19,
+    "profitFactor": 0.59,
+    "worstUsd": -1.12,
+    "maxDrawdownUsd": 203.46,
+    "avgTradeLow95Usd": -0.2231
+   },
+   "to-2022": {
+    "trades": 787,
+    "wins": 347,
+    "winRatePct": 44.1,
+    "pnlUsd": -154.55,
+    "profitFactor": 0.59,
+    "worstUsd": -1.12,
+    "maxDrawdownUsd": 154.94,
+    "avgTradeLow95Usd": -0.2466
+   },
+   "2023-now": {
+    "trades": 310,
+    "wins": 144,
+    "winRatePct": 46.5,
+    "pnlUsd": -48.64,
+    "profitFactor": 0.6,
+    "worstUsd": -1.12,
+    "maxDrawdownUsd": 50.47,
+    "avgTradeLow95Usd": -0.2265
+   },
+   "last-90d": {
+    "trades": 20,
+    "wins": 7,
+    "winRatePct": 35.0,
+    "pnlUsd": -8.5,
+    "profitFactor": 0.34,
+    "worstUsd": -1.12,
+    "maxDrawdownUsd": 8.86,
+    "avgTradeLow95Usd": -0.7165
+   },
+   "pnlDoubleCostUsd": -317.1,
+   "liquidations": 0,
+   "fundingPaidUsd": 2.02,
+   "gatePassed": false
+  },
+  {
+   "id": "dip1h_10x",
+   "strategy": "dip1h",
+   "name": "Buy a 1.5% hourly drop, 2% stop / 2% target, out after 4 hours",
+   "leverage": 10,
+   "all": {
+    "trades": 1097,
+    "wins": 491,
+    "winRatePct": 44.8,
+    "pnlUsd": -783.38,
+    "profitFactor": 0.55,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 784.28,
+    "avgTradeLow95Usd": -0.848
+   },
+   "to-2022": {
+    "trades": 787,
+    "wins": 347,
+    "winRatePct": 44.1,
+    "pnlUsd": -621.24,
+    "profitFactor": 0.54,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 622.54,
+    "avgTradeLow95Usd": -0.9902
+   },
+   "2023-now": {
+    "trades": 310,
+    "wins": 144,
+    "winRatePct": 46.5,
+    "pnlUsd": -162.14,
+    "profitFactor": 0.6,
+    "worstUsd": -3.75,
+    "maxDrawdownUsd": 168.24,
+    "avgTradeLow95Usd": -0.7549
+   },
+   "last-90d": {
+    "trades": 20,
+    "wins": 7,
+    "winRatePct": 35.0,
+    "pnlUsd": -28.33,
+    "profitFactor": 0.34,
+    "worstUsd": -3.75,
+    "maxDrawdownUsd": 29.54,
+    "avgTradeLow95Usd": -2.3883
+   },
+   "pnlDoubleCostUsd": -1160.3,
+   "liquidations": 8,
+   "fundingPaidUsd": 6.68,
+   "gatePassed": false
+  },
+  {
+   "id": "sma50_1x",
+   "strategy": "sma50",
+   "name": "Daily trend: long above the 50-day average, short below",
+   "leverage": 1,
+   "all": {
+    "trades": 150,
+    "wins": 36,
+    "winRatePct": 24.0,
+    "pnlUsd": 137.59,
+    "profitFactor": 3.14,
+    "worstUsd": -2.24,
+    "maxDrawdownUsd": 10.11,
+    "avgTradeLow95Usd": 0.218
+   },
+   "to-2022": {
+    "trades": 67,
+    "wins": 16,
+    "winRatePct": 23.9,
+    "pnlUsd": 97.49,
+    "profitFactor": 3.4,
+    "worstUsd": -2.24,
+    "maxDrawdownUsd": 10.11,
+    "avgTradeLow95Usd": 0.0124
+   },
+   "2023-now": {
+    "trades": 83,
+    "wins": 20,
+    "winRatePct": 24.1,
+    "pnlUsd": 40.1,
+    "profitFactor": 2.69,
+    "worstUsd": -1.4,
+    "maxDrawdownUsd": 5.56,
+    "avgTradeLow95Usd": 0.1128
+   },
+   "last-90d": {
+    "trades": 2,
+    "wins": 2,
+    "winRatePct": 100.0,
+    "pnlUsd": 12.0,
+    "profitFactor": null,
+    "worstUsd": 4.07,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "pnlDoubleCostUsd": 117.97,
+   "liquidations": 0,
+   "fundingPaidUsd": 1.46,
+   "gatePassed": true
+  },
+  {
+   "id": "sma50_3x",
+   "strategy": "sma50",
+   "name": "Daily trend: long above the 50-day average, short below",
+   "leverage": 3,
+   "all": {
+    "trades": 150,
+    "wins": 36,
+    "winRatePct": 24.0,
+    "pnlUsd": 412.76,
+    "profitFactor": 3.14,
+    "worstUsd": -6.71,
+    "maxDrawdownUsd": 30.33,
+    "avgTradeLow95Usd": 0.6541
+   },
+   "to-2022": {
+    "trades": 67,
+    "wins": 16,
+    "winRatePct": 23.9,
+    "pnlUsd": 292.47,
+    "profitFactor": 3.4,
+    "worstUsd": -6.71,
+    "maxDrawdownUsd": 30.33,
+    "avgTradeLow95Usd": 0.0372
+   },
+   "2023-now": {
+    "trades": 83,
+    "wins": 20,
+    "winRatePct": 24.1,
+    "pnlUsd": 120.29,
+    "profitFactor": 2.69,
+    "worstUsd": -4.2,
+    "maxDrawdownUsd": 16.69,
+    "avgTradeLow95Usd": 0.3384
+   },
+   "last-90d": {
+    "trades": 2,
+    "wins": 2,
+    "winRatePct": 100.0,
+    "pnlUsd": 35.99,
+    "profitFactor": null,
+    "worstUsd": 12.2,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "pnlDoubleCostUsd": 353.92,
+   "liquidations": 0,
+   "fundingPaidUsd": 4.38,
+   "gatePassed": true
+  },
+  {
+   "id": "sma50_10x",
+   "strategy": "sma50",
+   "name": "Daily trend: long above the 50-day average, short below",
+   "leverage": 10,
+   "all": {
+    "trades": 151,
+    "wins": 37,
+    "winRatePct": 24.5,
+    "pnlUsd": 1372.8,
+    "profitFactor": 3.11,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 104.1,
+    "avgTradeLow95Usd": 2.2827
+   },
+   "to-2022": {
+    "trades": 68,
+    "wins": 17,
+    "winRatePct": 25.0,
+    "pnlUsd": 974.86,
+    "profitFactor": 3.38,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 104.1,
+    "avgTradeLow95Usd": 0.0966
+   },
+   "2023-now": {
+    "trades": 83,
+    "wins": 20,
+    "winRatePct": 24.1,
+    "pnlUsd": 397.95,
+    "profitFactor": 2.65,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 55.62,
+    "avgTradeLow95Usd": 1.1181
+   },
+   "last-90d": {
+    "trades": 2,
+    "wins": 2,
+    "winRatePct": 100.0,
+    "pnlUsd": 119.96,
+    "profitFactor": null,
+    "worstUsd": 40.67,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "pnlDoubleCostUsd": 1186.11,
+   "liquidations": 10,
+   "fundingPaidUsd": 14.68,
+   "gatePassed": false
+  },
+  {
+   "id": "sma50long_1x",
+   "strategy": "sma50long",
+   "name": "Daily trend, long only: long above the 50-day average, cash below",
+   "leverage": 1,
+   "all": {
+    "trades": 75,
+    "wins": 17,
+    "winRatePct": 22.7,
+    "pnlUsd": 117.64,
+    "profitFactor": 4.47,
+    "worstUsd": -1.73,
+    "maxDrawdownUsd": 12.05,
+    "avgTradeLow95Usd": 0.2326
+   },
+   "to-2022": {
+    "trades": 34,
+    "wins": 7,
+    "winRatePct": 20.6,
+    "pnlUsd": 87.47,
+    "profitFactor": 4.91,
+    "worstUsd": -1.73,
+    "maxDrawdownUsd": 12.05,
+    "avgTradeLow95Usd": -0.3184
+   },
+   "2023-now": {
+    "trades": 41,
+    "wins": 10,
+    "winRatePct": 24.4,
+    "pnlUsd": 30.17,
+    "profitFactor": 3.61,
+    "worstUsd": -1.29,
+    "maxDrawdownUsd": 3.65,
+    "avgTradeLow95Usd": 0.1295
+   },
+   "last-90d": {
+    "trades": 1,
+    "wins": 1,
+    "winRatePct": 100.0,
+    "pnlUsd": 4.07,
+    "profitFactor": null,
+    "worstUsd": 4.07,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "pnlDoubleCostUsd": 107.1,
+   "liquidations": 0,
+   "fundingPaidUsd": 7.99,
+   "gatePassed": true
+  },
+  {
+   "id": "sma50long_3x",
+   "strategy": "sma50long",
+   "name": "Daily trend, long only: long above the 50-day average, cash below",
+   "leverage": 3,
+   "all": {
+    "trades": 75,
+    "wins": 17,
+    "winRatePct": 22.7,
+    "pnlUsd": 352.9,
+    "profitFactor": 4.47,
+    "worstUsd": -5.19,
+    "maxDrawdownUsd": 36.17,
+    "avgTradeLow95Usd": 0.6978
+   },
+   "to-2022": {
+    "trades": 34,
+    "wins": 7,
+    "winRatePct": 20.6,
+    "pnlUsd": 262.4,
+    "profitFactor": 4.91,
+    "worstUsd": -5.19,
+    "maxDrawdownUsd": 36.17,
+    "avgTradeLow95Usd": -0.9553
+   },
+   "2023-now": {
+    "trades": 41,
+    "wins": 10,
+    "winRatePct": 24.4,
+    "pnlUsd": 90.51,
+    "profitFactor": 3.61,
+    "worstUsd": -3.86,
+    "maxDrawdownUsd": 10.96,
+    "avgTradeLow95Usd": 0.3885
+   },
+   "last-90d": {
+    "trades": 1,
+    "wins": 1,
+    "winRatePct": 100.0,
+    "pnlUsd": 12.2,
+    "profitFactor": null,
+    "worstUsd": 12.2,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "pnlDoubleCostUsd": 321.3,
+   "liquidations": 0,
+   "fundingPaidUsd": 23.96,
+   "gatePassed": true
+  },
+  {
+   "id": "sma50long_10x",
+   "strategy": "sma50long",
+   "name": "Daily trend, long only: long above the 50-day average, cash below",
+   "leverage": 10,
+   "all": {
+    "trades": 75,
+    "wins": 17,
+    "winRatePct": 22.7,
+    "pnlUsd": 1170.93,
+    "profitFactor": 4.4,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 123.54,
+    "avgTradeLow95Usd": 2.3169
+   },
+   "to-2022": {
+    "trades": 34,
+    "wins": 7,
+    "winRatePct": 20.6,
+    "pnlUsd": 869.24,
+    "profitFactor": 4.79,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 123.54,
+    "avgTradeLow95Usd": -3.3139
+   },
+   "2023-now": {
+    "trades": 41,
+    "wins": 10,
+    "winRatePct": 24.4,
+    "pnlUsd": 301.69,
+    "profitFactor": 3.61,
+    "worstUsd": -12.87,
+    "maxDrawdownUsd": 36.53,
+    "avgTradeLow95Usd": 1.2952
+   },
+   "last-90d": {
+    "trades": 1,
+    "wins": 1,
+    "winRatePct": 100.0,
+    "pnlUsd": 40.67,
+    "profitFactor": null,
+    "worstUsd": 40.67,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "pnlDoubleCostUsd": 1071.07,
+   "liquidations": 5,
+   "fundingPaidUsd": 79.8,
+   "gatePassed": false
+  },
+  {
+   "id": "donchian20_1x",
+   "strategy": "donchian20",
+   "name": "Breakout: long a 20-day high, short a 20-day low, exit on a 10-day reversal",
+   "leverage": 1,
+   "all": {
+    "trades": 121,
+    "wins": 45,
+    "winRatePct": 37.2,
+    "pnlUsd": 51.42,
+    "profitFactor": 1.63,
+    "worstUsd": -2.86,
+    "maxDrawdownUsd": 8.82,
+    "avgTradeLow95Usd": 0.0539
+   },
+   "to-2022": {
+    "trades": 57,
+    "wins": 24,
+    "winRatePct": 42.1,
+    "pnlUsd": 31.32,
+    "profitFactor": 1.71,
+    "worstUsd": -2.86,
+    "maxDrawdownUsd": 8.82,
+    "avgTradeLow95Usd": -0.0267
+   },
+   "2023-now": {
+    "trades": 64,
+    "wins": 21,
+    "winRatePct": 32.8,
+    "pnlUsd": 20.11,
+    "profitFactor": 1.54,
+    "worstUsd": -2.12,
+    "maxDrawdownUsd": 6.77,
+    "avgTradeLow95Usd": -0.1586
+   },
+   "last-90d": {
+    "trades": 5,
+    "wins": 1,
+    "winRatePct": 20.0,
+    "pnlUsd": 4.64,
+    "profitFactor": 2.41,
+    "worstUsd": -1.06,
+    "maxDrawdownUsd": 3.29,
+    "avgTradeLow95Usd": -0.9287
+   },
+   "pnlDoubleCostUsd": 36.45,
+   "liquidations": 0,
+   "fundingPaidUsd": 1.36,
+   "gatePassed": true
+  },
+  {
+   "id": "donchian20_3x",
+   "strategy": "donchian20",
+   "name": "Breakout: long a 20-day high, short a 20-day low, exit on a 10-day reversal",
+   "leverage": 3,
+   "all": {
+    "trades": 121,
+    "wins": 45,
+    "winRatePct": 37.2,
+    "pnlUsd": 154.26,
+    "profitFactor": 1.63,
+    "worstUsd": -8.57,
+    "maxDrawdownUsd": 26.46,
+    "avgTradeLow95Usd": 0.1618
+   },
+   "to-2022": {
+    "trades": 57,
+    "wins": 24,
+    "winRatePct": 42.1,
+    "pnlUsd": 93.95,
+    "profitFactor": 1.71,
+    "worstUsd": -8.57,
+    "maxDrawdownUsd": 26.46,
+    "avgTradeLow95Usd": -0.08
+   },
+   "2023-now": {
+    "trades": 64,
+    "wins": 21,
+    "winRatePct": 32.8,
+    "pnlUsd": 60.32,
+    "profitFactor": 1.54,
+    "worstUsd": -6.35,
+    "maxDrawdownUsd": 20.32,
+    "avgTradeLow95Usd": -0.4759
+   },
+   "last-90d": {
+    "trades": 5,
+    "wins": 1,
+    "winRatePct": 20.0,
+    "pnlUsd": 13.91,
+    "profitFactor": 2.41,
+    "worstUsd": -3.18,
+    "maxDrawdownUsd": 9.88,
+    "avgTradeLow95Usd": -2.7861
+   },
+   "pnlDoubleCostUsd": 109.34,
+   "liquidations": 0,
+   "fundingPaidUsd": 4.08,
+   "gatePassed": true
+  },
+  {
+   "id": "donchian20_10x",
+   "strategy": "donchian20",
+   "name": "Breakout: long a 20-day high, short a 20-day low, exit on a 10-day reversal",
+   "leverage": 10,
+   "all": {
+    "trades": 124,
+    "wins": 45,
+    "winRatePct": 36.3,
+    "pnlUsd": 483.32,
+    "profitFactor": 1.57,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 110.47,
+    "avgTradeLow95Usd": -0.0044
+   },
+   "to-2022": {
+    "trades": 59,
+    "wins": 24,
+    "winRatePct": 40.7,
+    "pnlUsd": 309.98,
+    "profitFactor": 1.7,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 102.0,
+    "avgTradeLow95Usd": -0.2761
+   },
+   "2023-now": {
+    "trades": 65,
+    "wins": 21,
+    "winRatePct": 32.3,
+    "pnlUsd": 173.34,
+    "profitFactor": 1.43,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 72.69,
+    "avgTradeLow95Usd": -1.7094
+   },
+   "last-90d": {
+    "trades": 5,
+    "wins": 1,
+    "winRatePct": 20.0,
+    "pnlUsd": 46.36,
+    "profitFactor": 2.41,
+    "worstUsd": -10.59,
+    "maxDrawdownUsd": 32.94,
+    "avgTradeLow95Usd": -9.287
+   },
+   "pnlDoubleCostUsd": 352.75,
+   "liquidations": 27,
+   "fundingPaidUsd": 13.43,
+   "gatePassed": false
+  },
+  {
+   "id": "hold_1x",
+   "strategy": "hold",
+   "name": "Just hold long (re-enter after any liquidation)",
+   "leverage": 1,
+   "all": {
+    "trades": 1,
+    "wins": 1,
+    "winRatePct": 100.0,
+    "pnlUsd": 172.09,
+    "profitFactor": null,
+    "worstUsd": 172.09,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "to-2022": {
+    "trades": 0,
+    "wins": 0,
+    "winRatePct": null,
+    "pnlUsd": 0,
+    "profitFactor": null,
+    "worstUsd": null,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "2023-now": {
+    "trades": 1,
+    "wins": 1,
+    "winRatePct": 100.0,
+    "pnlUsd": 172.09,
+    "profitFactor": null,
+    "worstUsd": 172.09,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "last-90d": {
+    "trades": 1,
+    "wins": 1,
+    "winRatePct": 100.0,
+    "pnlUsd": 172.09,
+    "profitFactor": null,
+    "worstUsd": 172.09,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "pnlDoubleCostUsd": 157.29,
+   "liquidations": 0,
+   "fundingPaidUsd": 14.77,
+   "gatePassed": false
+  },
+  {
+   "id": "hold_3x",
+   "strategy": "hold",
+   "name": "Just hold long (re-enter after any liquidation)",
+   "leverage": 3,
+   "all": {
+    "trades": 1,
+    "wins": 1,
+    "winRatePct": 100.0,
+    "pnlUsd": 516.28,
+    "profitFactor": null,
+    "worstUsd": 516.28,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "to-2022": {
+    "trades": 0,
+    "wins": 0,
+    "winRatePct": null,
+    "pnlUsd": 0,
+    "profitFactor": null,
+    "worstUsd": null,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "2023-now": {
+    "trades": 1,
+    "wins": 1,
+    "winRatePct": 100.0,
+    "pnlUsd": 516.28,
+    "profitFactor": null,
+    "worstUsd": 516.28,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "last-90d": {
+    "trades": 1,
+    "wins": 1,
+    "winRatePct": 100.0,
+    "pnlUsd": 516.28,
+    "profitFactor": null,
+    "worstUsd": 516.28,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "pnlDoubleCostUsd": 471.87,
+   "liquidations": 0,
+   "fundingPaidUsd": 44.3,
+   "gatePassed": false
+  },
+  {
+   "id": "hold_10x",
+   "strategy": "hold",
+   "name": "Just hold long (re-enter after any liquidation)",
+   "leverage": 10,
+   "all": {
+    "trades": 2,
+    "wins": 1,
+    "winRatePct": 50.0,
+    "pnlUsd": 1896.35,
+    "profitFactor": 112.55,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 17.0,
+    "avgTradeLow95Usd": null
+   },
+   "to-2022": {
+    "trades": 1,
+    "wins": 0,
+    "winRatePct": 0.0,
+    "pnlUsd": -17.0,
+    "profitFactor": 0.0,
+    "worstUsd": -17.0,
+    "maxDrawdownUsd": 17.0,
+    "avgTradeLow95Usd": null
+   },
+   "2023-now": {
+    "trades": 1,
+    "wins": 1,
+    "winRatePct": 100.0,
+    "pnlUsd": 1913.35,
+    "profitFactor": null,
+    "worstUsd": 1913.35,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "last-90d": {
+    "trades": 1,
+    "wins": 1,
+    "winRatePct": 100.0,
+    "pnlUsd": 1913.35,
+    "profitFactor": null,
+    "worstUsd": 1913.35,
+    "maxDrawdownUsd": 0.0,
+    "avgTradeLow95Usd": null
+   },
+   "pnlDoubleCostUsd": 1749.79,
+   "liquidations": 1,
+   "fundingPaidUsd": 147.66,
+   "gatePassed": false
+  }
+ ],
+ "passed": [
+  "sma50_1x",
+  "sma50_3x",
+  "sma50long_1x",
+  "sma50long_3x",
+  "donchian20_1x",
+  "donchian20_3x"
+ ]
+}
