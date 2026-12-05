@@ -56,7 +56,7 @@ def daily(sym):
         t1 = min(t0 + 300 * 86400, end)
         for t, lo, hi, op, cl, _v in http_json(f"https://api.exchange.coinbase.com/products/{sym}-USD/candles?granularity=86400&start={iso(t0)}&end={iso(t1)}") or []:
             if t0 <= int(t) < t1:
-                out[int(t)] = {"t": int(t), "day": iso(int(t))[:10], "o": float(op), "c": float(cl)}
+                out[int(t)] = {"t": int(t), "day": iso(int(t))[:10], "o": float(op), "c": float(cl), "l": float(lo)}
         t0 = t1
         time.sleep(0.25)
     return [out[k] for k in sorted(out)]  # last bar = today's partial day; dropped below
@@ -71,18 +71,42 @@ def signals(bars):
     return out
 
 
-def backtest(bars, cost):
-    trades, pos = [], None
-    for i, want, _s in signals(bars):
-        if i + 1 >= len(bars):
+STOP = 0.20  # resting stop-loss 20% under the entry (board standing order: every position has a sell point)
+
+
+def fill_index(bars, i, live_like):
+    """Ideal: next day's open. Live-like: the hourly trader acts on weekdays (gate), so the fill is the first
+    weekday after the signal day, at the middle of that day's range ((open + close) / 2)."""
+    j = i + 1
+    if not live_like:
+        return j, (bars[j]["o"] if j < len(bars) else None)
+    while j < len(bars) and datetime.fromisoformat(bars[j]["day"]).weekday() >= 5:
+        j += 1
+    return j, ((bars[j]["o"] + bars[j]["c"]) / 2 if j < len(bars) else None)
+
+
+def backtest(bars, cost, live_like=False, stop=None):
+    trades, pos, busy_until = [], None, -1
+    sig = signals(bars)
+    for i, want, _s in sig:
+        if pos and stop and i > pos["i"] and bars[i]["l"] <= pos["entry"] * (1 - stop):
+            px = min(bars[i]["o"], pos["entry"] * (1 - stop))  # a gap down fills at the open
+            r = (px / pos["entry"]) * (1 - cost) / (1 + cost) - 1
+            trades.append({"in": pos["in"], "out": bars[i]["day"], "retPct": round(100 * r, 2), "pnlUsd": round(USD * r, 3), "why": "stop"})
+            pos, busy_until = None, i
+            continue
+        if i <= busy_until:
+            continue
+        j, fpx = fill_index(bars, i, live_like)
+        if fpx is None:
             break
-        nxt = bars[i + 1]
         if want and not pos:
-            pos = {"in": nxt["day"], "entry": nxt["o"]}
+            pos = {"in": bars[j]["day"], "entry": fpx, "i": j}
+            busy_until = j
         elif not want and pos:
-            r = (nxt["o"] / pos["entry"]) * (1 - cost) / (1 + cost) - 1
-            trades.append({"in": pos["in"], "out": nxt["day"], "retPct": round(100 * r, 2), "pnlUsd": round(USD * r, 3)})
-            pos = None
+            r = (fpx / pos["entry"]) * (1 - cost) / (1 + cost) - 1
+            trades.append({"in": pos["in"], "out": bars[j]["day"], "retPct": round(100 * r, 2), "pnlUsd": round(USD * r, 3), "why": "trend"})
+            pos, busy_until = None, j
     return trades, pos
 
 
@@ -128,15 +152,25 @@ def main():
         trades, open_pos = backtest(bars, COST_SIDE)
         stress, _ = backtest(bars, 2 * COST_SIDE)
         allp, old, new = summarize(trades)
+        live, live_open = backtest(bars, COST_SIDE, live_like=True, stop=STOP)
+        live_stress, _ = backtest(bars, 2 * COST_SIDE, live_like=True, stop=STOP)
+        la, lo_, ln = summarize(live)
         hold = bars[-1]["c"] / bars[SMA]["c"] - 1
         rec = {"symbol": sym, "firstDay": bars[0]["day"], "all": allp, "2019-2022": old, "2023-now": new,
                "pnlDoubleCostUsd": round(sum(t["pnlUsd"] for t in stress), 2),
                "holdOn17Usd": round(USD * hold, 2), "inUptrendNow": signals(bars)[-1][1],
-               "closeVsAveragePct": round(100 * (signals(bars)[-1][2] - 1), 1), "openPaperTrade": open_pos}
-        rec["gatePassed"] = bool(allp["trades"] >= 30 and all((p["profitFactor"] or 0) >= 1.3 and p["pnlUsd"] > 0 for p in (old, new))
-                                 and rec["pnlDoubleCostUsd"] > 0 and (allp["avgTradeLow95Usd"] or 0) > 0)
+               "closeVsAveragePct": round(100 * (signals(bars)[-1][2] - 1), 1), "openPaperTrade": open_pos,
+               "liveLike": {"all": la, "2019-2022": lo_, "2023-now": ln, "pnlDoubleCostUsd": round(sum(t["pnlUsd"] for t in live_stress), 2),
+                            "stops": sum(1 for t in live if t["why"] == "stop"), "open": live_open,
+                            "how": "weekday fills (first weekday after the signal, mid-range price) and a resting 20% stop"}}
+        def ok(a, o, n, dbl):
+            return bool(a["trades"] >= 30 and all((p["profitFactor"] or 0) >= 1.3 and p["pnlUsd"] > 0 for p in (o, n))
+                        and dbl > 0 and (a["avgTradeLow95Usd"] or 0) > 0)
+        rec["idealGatePassed"] = ok(allp, old, new, rec["pnlDoubleCostUsd"])
+        rec["gatePassed"] = ok(la, lo_, ln, rec["liveLike"]["pnlDoubleCostUsd"])  # the live decision uses the live-like test
         rows.append(rec)
-        print(f"{sym:5s} {allp['trades']:3d} tr PF {allp['profitFactor']} ${allp['pnlUsd']:+7.2f} | old PF {old['profitFactor']} ${old['pnlUsd']:+.2f} | new PF {new['profitFactor']} ${new['pnlUsd']:+.2f} | 2x ${rec['pnlDoubleCostUsd']:+.2f} | hold ${rec['holdOn17Usd']:+.2f} | pass {rec['gatePassed']}")
+        print(f"{sym:5s} LIVE-LIKE {la['trades']:3d} tr PF {la['profitFactor']} ${la['pnlUsd']:+7.2f} old PF {lo_['profitFactor']} new PF {ln['profitFactor']} 2x ${rec['liveLike']['pnlDoubleCostUsd']:+.2f} lb {la['avgTradeLow95Usd']} stops {rec['liveLike']['stops']}")
+        print(f"{sym:5s} ideal {allp['trades']:3d} tr PF {allp['profitFactor']} ${allp['pnlUsd']:+7.2f} | old PF {old['profitFactor']} ${old['pnlUsd']:+.2f} | new PF {new['profitFactor']} ${new['pnlUsd']:+.2f} | 2x ${rec['pnlDoubleCostUsd']:+.2f} | hold ${rec['holdOn17Usd']:+.2f} | pass {rec['gatePassed']}")
     passed = [r["symbol"] for r in rows if r["gatePassed"]]
     rot = rotation(data, passed, COST_SIDE) if passed else []
     rot_all = rotation(data, list(data), COST_SIDE)
@@ -146,7 +180,7 @@ def main():
         "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "note": ("RESEARCH ONLY. Daily trend rule (own a coin above its 50-day average, cash below) on Robinhood's ~1.9% round-trip "
                  "crypto cost, next-day-open fills, $17 per trade. Past results do not predict future results."),
-        "rule": f"close > {SMA}-day average at the UTC daily close -> own; else cash. Fill at next day's open.",
+        "rule": f"close > {SMA}-day average at the UTC daily close -> own; else cash. Ideal: fill at next day's open. Live-like (decides go-live): first weekday after the signal at mid-range, with a resting {int(STOP*100)}% stop.",
         "costPerSidePct": round(100 * COST_SIDE, 3),
         "gates": "30+ trades, PF >= 1.3 and net profit in both 2019-2022 and 2023-now, profit at doubled cost, bootstrap lower bound > $0",
         "coins": rows,
