@@ -41,6 +41,8 @@ MIN_CAP = 2e9
 COST = 0.0005
 N = 10
 SPLIT_YEAR = 2022
+MIN_UNIVERSE = 300  # fewer $2B+ stocks with prices than this = the price history does not reach back that far
+FEED = None
 
 
 def get(url, headers, tries=4):
@@ -100,11 +102,16 @@ def monthly(symbols, adjustment):
     h = {"APCA-API-KEY-ID": os.environ["ALPACA_API_KEY"], "APCA-API-SECRET-KEY": os.environ["ALPACA_API_SECRET"], "User-Agent": "teststock"}
     out = {}
     syms = sorted(set(symbols))
+    global FEED
+    if FEED is None:  # SIP has the longer history; fall back to IEX if the data plan refuses it
+        probe = get(f"https://data.alpaca.markets/v2/stocks/bars?symbols=SPY&timeframe=1Month&start={FIRST_YEAR - 4}-01-01&feed=sip&end=2024-01-01", h, tries=2)
+        FEED = "sip" if probe and (probe.get("bars") or {}).get("SPY") else "iex"
+        print("price feed:", FEED)
     for i in range(0, len(syms), 100):
         tok = None
         while True:
             q = (f"symbols={','.join(syms[i:i + 100])}&timeframe=1Month&start={FIRST_YEAR - 4}-01-01&adjustment={adjustment}"
-                 f"&feed=iex&limit=10000" + (f"&page_token={tok}" if tok else ""))
+                 f"&feed={FEED}&limit=10000" + (f"&page_token={tok}" if tok else ""))
             d = get(f"https://data.alpaca.markets/v2/stocks/bars?{q}", h) or {}
             for s, bars in (d.get("bars") or {}).items():
                 for b in bars:
@@ -238,9 +245,14 @@ def main():
     spy = adj.get("SPY", {})
     end_month = max(spy) if spy else now.strftime("%Y-%m")
     curves = {k: [] for k in ("buffett10", "buffett_safe", "buffett_all", "equalweight", "spy")}
-    yearly, current = [], None
+    yearly, current, skipped, first_valid = [], None, [], None
     for y in range(FIRST_YEAR, last_year + 1):
         universe, passers = screen(f, tick, raw, adj, spy, y)
+        if len(universe) < MIN_UNIVERSE:
+            skipped.append({"year": y, "universe": len(universe)})
+            print(y, "skipped: price history too thin", len(universe))
+            continue
+        first_valid = first_valid or y
         picks = pick(passers)
         start = f"{y}-06"
         end = min(f"{y + 1}-06", end_month)
@@ -269,8 +281,10 @@ def main():
             res[k] = summarize([(m, v / base) for m, v in seg], len(seg) / 12)
         return res
 
-    first = f"{FIRST_YEAR}-06"
-    split = f"{SPLIT_YEAR}-06"
+    first_valid = first_valid or last_year
+    split_year = first_valid + max(1, (last_year + 1 - first_valid) // 2)
+    first = f"{first_valid}-06"
+    split = f"{split_year}-06"
     out = {
         "schemaVersion": 1,
         "generatedAt": now.isoformat().replace("+00:00", "Z"),
@@ -283,10 +297,12 @@ def main():
                   "not coded: simple business, management quality, leverage (~1.6x for Berkshire, banned here)"],
         "sources": ["https://www.berkshirehathaway.com/2001ar/acq.html", "https://www.nber.org/papers/w19681"],
         "dataSource": {"fundamentals": "SEC XBRL frames API (facts with period end <= March 31 of the rebalance year)",
-                       "prices": "Alpaca monthly bars, IEX feed; 'raw' for valuation, 'all' (splits + dividends) for returns",
+                       "prices": f"Alpaca monthly bars, {FEED} feed; 'raw' for valuation, 'all' (splits + dividends) for returns",
                        "tickers": "SEC company_tickers.json (current companies only)", "lastMonth": end_month},
         "costPerSidePct": 100 * COST,
-        "periods": {"all": period(first, end_month), f"to-{SPLIT_YEAR}": period(first, split), f"{SPLIT_YEAR}-now": period(split, end_month)},
+        "periods": {"all": period(first, end_month), "older": period(first, split), "newer": period(split, end_month)},
+        "periodSplit": {"older": f"{first} to {split}", "newer": f"{split} to {end_month}"},
+        "skippedYears": skipped,
         "yearly": yearly,
         "currentPicks": current,
     }
@@ -296,7 +312,7 @@ def main():
             return p[k][a]["perYearPct"] > p[k][b]["perYearPct"]
         except (KeyError, TypeError):
             return False
-    out["verdict"] = {v: all(beats(k, v, "spy") and beats(k, v, "equalweight") for k in (f"to-{SPLIT_YEAR}", f"{SPLIT_YEAR}-now"))
+    out["verdict"] = {v: all(beats(k, v, "spy") and beats(k, v, "equalweight") for k in ("older", "newer"))
                       for v in ("buffett10", "buffett_safe", "buffett_all")}
     with open(OUT, "w") as fh:
         json.dump(out, fh, indent=1)
