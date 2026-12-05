@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths:
       - 'claudebot/signal.py'
+      - 'claudebot/perp_paper.py'
       - 'claudebot/config.json'
       - '.github/workflows/claudebot-signal.yml'
 
@@ -38,11 +39,14 @@ jobs:
         run: |
           python claudebot/hr.py active echo && python claudebot/crypto_paper.py || echo 'Echo was fired: crypto paper desk stopped'
         continue-on-error: true
+      - name: Bitcoin perpetuals paper desk (24/7, paper only, board request 2026-12-05)
+        run: python claudebot/perp_paper.py
+        continue-on-error: true
       - name: Commit signal
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/claudebot-signal.json docs/data/claudebot-crypto-paper.json
+          git add docs/data/claudebot-signal.json docs/data/claudebot-crypto-paper.json docs/data/claudebot-perp-paper.json 2>/dev/null || git add docs/data/claudebot-signal.json docs/data/claudebot-crypto-paper.json
           git diff --cached --quiet && exit 0
           git commit -m "ClaudeBot signal $(date -u +%Y-%m-%dT%H:%MZ)"
           for i in 1 2 3 4 5; do
