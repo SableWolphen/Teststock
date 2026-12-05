@@ -93,7 +93,21 @@ DATA["docs/data/claudebot-options-ledger.json"]["open"] = {"underlying": "SPY"}
 assert chk(desk="spread", side="buy", symbol="IWM", usd=86, accountValue=120, buyingPower=110)["allow"] is False   # one at a time
 assert chk(desk="spread", side="sell", symbol="SPY", quantity="1")["allow"]
 assert chk(desk="spread", side="sell", symbol="IWM", quantity="1")["allow"] is False
-assert chk(desk="crypto", side="buy", symbol="BTC", usd=10)["allow"] is False
+assert chk(desk="crypto", side="buy", symbol="BTC", usd=10)["allow"] is False   # no trend config in the test data: off
+DATA["claudebot/config.json"] = {"enabled": True, "risk": {"maxPositionUsd": 15},
+                                 "trend": {"enabled": True, "symbols": ["ETH"], "maxPositionUsd": 15, "boardApproval": {"approvalId": "x"}}}
+DATA["docs/data/claudebot-ledger.json"] = {"open": None}
+assert chk(desk="crypto", side="buy", symbol="ETH", usd=15)["allow"]
+assert chk(desk="crypto", side="buy", symbol="BTC", usd=10)["allow"] is False      # watched, not approved
+assert chk(desk="crypto", side="buy", symbol="ETH", usd=16)["allow"] is False      # above the $15 cap
+assert chk(desk="crypto", side="buy", symbol="ETH", usd=15, quoteAgeSec=999)["allow"] is False
+DATA["claudebot/config.json"]["trend"]["maxPositionUsd"] = 500                      # a looser config cannot loosen the hard cap
+assert chk(desk="crypto", side="buy", symbol="ETH", usd=100, buyingPower=500)["allow"] is False
+DATA["docs/data/claudebot-ledger.json"] = {"open": {"symbol": "ETH"}}
+assert chk(desk="crypto", side="buy", symbol="ETH", usd=15)["allow"] is False      # one at a time
+assert chk(desk="crypto", side="sell", symbol="ETH", quantity="0.005")["allow"]
+assert chk(desk="crypto", side="sell", symbol="BTC", quantity="0.001")["allow"] is False
+DATA["claudebot/config.json"]["trend"]["enabled"] = False
 DATA["docs/data/claudebot-dip-ledger.json"]["positions"].append({"symbol": "SPY", "usd": 25, "entryPrice": 600})
 assert chk(desk="dip", side="buy", symbol="SPY", usd=25)["allow"] is False                # at max open (2)
 print("governor tests passed")

@@ -33,6 +33,7 @@ HARD = {   # never above these, whatever the configs say (changing them needs th
     "optbuy.maxPremiumUsd": 1000000, "optbuy.maxPctOfAccount": 100, "optbuy.maxOpen": 3, "optbuy.maxTotalPctOfAccount": 100,   # board 2026-11-11: "the cap is what is in the account only" (was $50 / 43% / 65%)   # maxOpen 1 -> 3 by board order 2026-11-11 ("Up to 3 at $25 each")
     "neverSell": ["KO"],
     "park.symbols": ["VOO", "SPY", "IVV"],   # broad S&P 500 funds only
+    "crypto.maxPositionUsd": 15, "crypto.symbols": ["BTC", "ETH"],   # board 2026-12-05: daily trend rule, ETH live
     "spread.maxOpen": 1, "spread.widthUsd": 1, "spread.maxLossPctOfAccount": 80,   # board 2026-11-19: "set all the winnings up"
 }
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -178,10 +179,21 @@ def check(o, root_loader=load):
         elif not ((led.get("park") or {}).get("symbol") == sym):
             deny.append("the ledger holds no parked shares of that fund")
     elif desk == "crypto":
+        ccfg = L("claudebot/config.json", {}) or {}
+        t = ccfg.get("trend") or {}
+        cled = L("docs/data/claudebot-ledger.json", {}) or {}
         if buy:
-            deny.append("crypto entries are off (desk fired 2026-11-02)")
-        elif not (L("docs/data/claudebot-ledger.json", {}) or {}).get("open"):
-            deny.append("the crypto ledger holds nothing to sell")
+            if not (ccfg.get("enabled") and t.get("enabled") and (t.get("boardApproval") or {}).get("approvalId")):
+                deny.append("crypto entries are off (only the board-approved daily trend rule may buy)")
+            if sym not in (t.get("symbols") or []) or sym not in HARD["crypto.symbols"]:
+                deny.append(f"{sym} is not on the crypto trend desk's approved list")
+            cap = min(float(t.get("maxPositionUsd", 0)), float((ccfg.get("risk") or {}).get("maxPositionUsd", 0)), HARD["crypto.maxPositionUsd"])
+            if usd > cap + 0.01:
+                deny.append(f"${usd:.2f} is above the crypto cap ${cap:.2f}")
+            if cled.get("open"):
+                deny.append("a crypto position is already open (one at a time)")
+        elif not cled.get("open") or (cled["open"].get("symbol") or "").upper() != sym:
+            deny.append("the crypto ledger holds nothing to sell in that coin")
     else:
         deny.append(f"unknown desk {desk!r}")
     return {"allow": not deny, "reasons": deny or ["all checks passed"], "desk": desk, "side": side, "symbol": sym}

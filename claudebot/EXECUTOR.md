@@ -55,7 +55,7 @@ Each run costs usage, and a run that hits the limit trades nothing. Do only the 
 matter on THIS run (Chicago time), then commit and stop. Exits are never skipped.
 | Part | When to do it |
 |---|---|
-| A crypto | only if `docs/data/claudebot-ledger.json` has an `open` position (live crypto entries are off) |
+| A crypto | every run while `docs/data/claudebot-ledger.json` has an `open` position; when flat, only if `claudebot/config.json` has `"trend": {"enabled": true}` AND the gate's reasons mention "crypto trend desk" (board 2026-12-05: ETH daily trend rule, $15, one position) |
 | B options spreads (PAPER, paused 2026-11-20) | every run while a paper spread is open; when flat, only at runs 9:00-13:30 CT |
 | E Dip desk | every run: buys at the first run of the day where a fund qualifies (hourly: 8:44, 9:44, 10:14, 11:14, 12:14, 1:14, 2:14, 2:44; board 2026-11-06), stops, bounce and time exits at every run too |
 | E7 options-buying | every run while an option is held (the exit follows the stock); when flat and `claudebot/optbuy_config.json` has `"enabled": true`, every run 8:40-14:59 CT (board 2026-11-11: buys and sells all day) |
@@ -71,8 +71,9 @@ Use the agent-enabled account from `get_accounts` (nickname MCP). Then:
 - `get_crypto_positions` -> `positions[CODE]` = quantity (only coins with quantity > 0)
 - `get_crypto_orders` with `state_group: "open"` -> `openOrders` entries
   `{id, symbol (currency_code), side, type, stopPrice (stop_price), quantity}`
-- `get_crypto_quotes` for: the ledger's open symbol (if any), `bestCandidate` from
-  `docs/data/claudebot-signal.json` (if any), and every symbol in `positions`.
+- `get_crypto_quotes` for: the ledger's open symbol (if any), every symbol in `config.json` `trend.symbols`
+  when the trend desk is enabled (else `bestCandidate` from `docs/data/claudebot-signal.json`, if any),
+  and every symbol in `positions`.
   `quotes[CODE] = {bid: bid_price, ask: ask_price}`
 
 Write them to `/tmp/facts.json` with `now` = current UTC time (ISO, ending in Z).
@@ -88,7 +89,7 @@ Do every action in order:
 |---|---|
 | `none` / `wait` | nothing. `bot.py log --action hold --detail "<reason>"` |
 | `need_quote` | fetch that quote, add it to facts, re-plan |
-| `buy_market` | `preview_crypto_order` (buy, market, `dollar_amount`), then `place_crypto_order` with a fresh UUID `ref_id`. Poll `get_crypto_orders(order_id=...)` until filled (up to ~60s). Then `bot.py entry --symbol S --price <average_price> --dollars <filled notional> --account-value <accountValue> --atr <atr from action>`. If not filled within 60s, cancel it and log. |
+| `buy_market` | `preview_crypto_order` (buy, market, `dollar_amount`), then `place_crypto_order` with a fresh UUID `ref_id`. Poll `get_crypto_orders(order_id=...)` until filled (up to ~60s). Then `bot.py entry --symbol S --price <average_price> --dollars <filled notional> --account-value <accountValue>` plus `--rule trend50` when the action has `"rule": "trend50"` (else `--atr <atr from action>`). Run the governor (`desk: crypto`) before the preview; a trend buy is followed by `place_stop` on the next plan. If not filled within 60s, cancel it and log. |
 | `place_stop` | `place_crypto_order` side sell, type `stop_loss`, `quantity` = given quantity (round **down** to the pair's increment), `stop_price` = stopPrice, `time_in_force: "gtc"`. Then `bot.py set-stop --price <stopPrice>`. If the stop price is rejected for tick size, round it down to the allowed increment and retry once. |
 | `cancel` | `cancel_crypto_order` for that id (this is pre-authorized by the bot rules; no need to ask). Confirm it's canceled before any sell that follows. |
 | `sell_market` | `place_crypto_order` sell, market, `quantity` (round down to increment). Poll until filled, then `bot.py exit --price <average_price> --reason "<reason>"`. |

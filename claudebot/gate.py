@@ -139,8 +139,21 @@ def main():
                 out["needed"] = True; out["reasons"].append("options desk: dip signal on " + ", ".join(hits[:6]))
         except Exception as e:  # noqa: BLE001
             out["needed"] = True; out["reasons"].append(f"options signal check failed ({str(e)[:60]}); full run checks live")
-    if (load(os.path.join(ROOT, "docs", "data", "claudebot-ledger.json"), {}) or {}).get("open"):
-        out["reasons"].append("crypto position held (its stop rests at Robinhood; checked on full runs)")
+    _cled = load(os.path.join(ROOT, "docs", "data", "claudebot-ledger.json"), {}) or {}
+    _ccfg = load(os.path.join(HERE, "config.json"), {}) or {}
+    _tc = _ccfg.get("trend") or {}
+    _csig = {c["symbol"]: c for c in (load(os.path.join(ROOT, "docs", "data", "claudebot-signal.json"), {}) or {}).get("coins", [])}
+    if _cled.get("open"):
+        _p = _cled["open"]; _dt = (_csig.get(_p.get("symbol")) or {}).get("dailyTrend") or {}
+        if market and _p.get("rule") == "trend50" and _dt.get("above") is False and _dt.get("day", "") >= (_p.get("enteredAt") or "")[:10]:
+            out["needed"] = True; out["reasons"].append(f"crypto trend desk: {_p['symbol']} closed below its average (sell)")
+        else:
+            out["reasons"].append("crypto position held (its stop rests at Robinhood; checked on full runs)")
+    elif market and _ccfg.get("enabled") and _tc.get("enabled"):
+        # Board 2026-12-05: the crypto trend desk buys on weekday runs when a coin's daily close is above its average.
+        ups = [s for s in _tc.get("symbols") or [] if ((_csig.get(s) or {}).get("dailyTrend") or {}).get("above")]
+        if ups:
+            out["needed"] = True; out["reasons"].append("crypto trend desk: " + ", ".join(ups) + " above its 50-day average (buy check)")
     if market:
         facts = {"now": out["generatedAt"], "marketOpen": True, "accountValue": 117.0, "buyingPower": 112.0, "symbols": {}}
         news = load(os.path.join(ROOT, "docs", "data", "claudebot-news.json"), {}) or {}
