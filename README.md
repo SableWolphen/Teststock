@@ -189,3 +189,19 @@ The repository is **paper by default**. `TESTSTOCK_EXECUTION_MODE` defaults to `
 See [Windows read-only monitor](docs/WINDOWS-MONITOR.md) for installation, Task Scheduler, private logs, supported authentication and go-live gates. The legacy live executor is now hard-disabled pending independent entry/exit and authorization verification; the older live-mode environment instructions above no longer enable orders.
 
 Supported broker observations, private review handoffs, exact-contract option monitoring and fail-closed scanner diagnostics: [operating guide](docs/SUPPORTED-ENGINE-REVIEW.md).
+
+### Paper trading and cash-only manual review
+
+Both executor entry points fail closed under `docs/data/execution-safety-mode.json`.
+They never submit or change broker orders. Open Robinhood yourself if you decide
+to act; do not use the public dashboard for a live account balance.
+
+For a stock or ETF idea, the offline command
+`node scripts/manual-cash-review.mjs < private-input.json` checks arithmetic
+only. Use fresh Robinhood **unleveraged** buying power, a maximum order cost
+rather than a last-trade estimate, a fee estimate and any reservations not
+already deducted. Required input fields: `assetClass` (`EQUITY`), `symbol`,
+`unleveragedBuyingPowerCents`, `reservedCashNotReflectedCents`,
+`maximumOrderCostCents`, `feeEstimateCents`, `balanceConfirmedByUser` (true)
+and `observedAt` (ISO UTC). Keep that input private and out of the repository.
+Passing is **not** a recommendation or proof that an order will fill.

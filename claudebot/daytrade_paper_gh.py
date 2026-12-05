@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 sp = importlib.util.spec_from_file_location("dp", os.path.join(HERE, "daytrade_paper.py")); dp = importlib.util.module_from_spec(sp); sp.loader.exec_module(dp)
-SYMS = ["SPY", "QQQ", "DIA", "IWM", "SMH", "XLK", "KRE"]
+SYMS = ["SPY", "QQQ", "DIA", "IWM", "SMH", "XLK", "KRE", "VOO"]
 H = {"APCA-API-KEY-ID": os.environ["ALPACA_API_KEY"], "APCA-API-SECRET-KEY": os.environ["ALPACA_API_SECRET"], "User-Agent": "teststock"}
 get = lambda u: json.loads(urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=60).read())
 day = datetime.now(ZoneInfo("America/New_York")).date().isoformat()

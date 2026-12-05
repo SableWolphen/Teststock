@@ -17,14 +17,15 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm test
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - run: npm test
       - name: Test ClaudeBot trading planners and independent governor
         run: |
           python claudebot/test_dip_bot.py
           python claudebot/test_governor.py
+          python -m unittest discover -s claudebot -p 'test_forward_gap.py'
           python claudebot/test_recovery.py
           python claudebot/test_edge_promote.py
           python claudebot/test_outlook.py

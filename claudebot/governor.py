@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Independent risk governor (board, 2026-11-03): separates "should we trade" from "may we trade".
 
-Every LIVE order must pass `python3 claudebot/governor.py check '<json>'` right before review/place.
+Broker writes are disabled. The historical rules below remain for diagnostics only.
+Previously, every LIVE order had to pass `python3 claudebot/governor.py check '<json>'` right before review/place.
 The planners decide WHAT to trade; the governor only answers ALLOW or DENY and cannot be argued with:
 exit code 0 = allow, 1 = deny (reasons printed). It reads the configs and ledgers itself and also
 enforces HARD ceilings written here, so loosening a config file cannot loosen the governor.
@@ -53,6 +54,25 @@ def market_open(now):
 
 
 def check(o, root_loader=load):
+    """External broker-write gate. Never return ALLOW for any broker mutation."""
+    policy = root_loader("docs/data/execution-safety-mode.json", {})
+    valid = (
+        isinstance(policy, dict)
+        and type(policy.get("schemaVersion")) is int
+        and policy.get("schemaVersion") == 1
+        and policy.get("mode") == "PAPER_ONLY"
+        and policy.get("brokerWritesAllowed") is False
+        and policy.get("manualOrderSubmission") == "USER_ONLY"
+    )
+    reason = ("PAPER_ONLY: the user must submit any real order in Robinhood" if valid
+              else "PAPER_ONLY: safety policy missing or invalid; deny all broker writes")
+    return {"allow": False, "reasons": [reason], "desk": o.get("desk"),
+            "side": o.get("side"), "symbol": o.get("symbol")}
+
+
+def evaluate_historical_rules(o, root_loader=load):
+    """For research/debugging only; not a broker authorization or CLI path."""
+
     L = root_loader
     deny = []
     now = datetime.fromisoformat((o.get("now") or datetime.now(timezone.utc).isoformat()).replace("Z", "+00:00"))

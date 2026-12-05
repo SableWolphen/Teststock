@@ -366,13 +366,7 @@ function botHealth() {
   return { ok: !issues.length, status: issues.length ? 'CHECK' : 'HEALTHY', issues, sigAge, runAge };
 }
 function tradingToday() {
-  const ev = blackoutToday(); const ct = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' }));
-  const wk = ct.getDay() > 0 && ct.getDay() < 6, mins = ct.getHours() * 60 + ct.getMinutes();
-  if (ev) return ['PAUSED', 'options: ' + ev, 'warn'];
-  if (!wk) return ['WEEKEND', 'options closed · crypto 24/7', ''];
-  if (mins < 540) return ['PRE-OPEN', 'options entries from 9:00 CT', ''];
-  if (mins <= 810) return ['OPEN', 'options entries until 1:30 CT', 'up'];
-  return ['CLOSED', 'options entries done today', ''];
+  return ['NO TRADE', 'Paper research only · real orders are user-submitted', 'warn'];
 }
 const cryptoIdx = () => { const s = D.led?.snapshots || []; return s.length ? s[s.length - 1].index : (D.led?.equityIndex ?? 100); };
 const exitOutlook = p => { const o = (D.gate?.outlook?.positions || []).find(x => x.symbol === p?.symbol && x.entryPrice === p?.entryPrice); if (o?.text) return o.text; const s = D.dcfg?.exit?.stopPct ?? 5; return p?.rule === 'double7' ? `Sells at a 7-day high, after 10 days, or at a ${s}% stop.` : p?.rule === 'down3' ? `Sells on the first up day, after 10 days, or at a ${s}% stop.` : `Sells on the bounce (above its 5-day average), after 10 days, or at a ${s}% stop.`; };
@@ -850,10 +844,10 @@ function positionBlock(p, many) {
   const next = [];
   if (!o) next.push(exitOutlook(p));
   else if (o.boughtThisSession) next.push('Bought today, so sell checks start next session.');
-  else if (reached) next.push('It has reached the sell level and sells at the next check.');
+  else if (reached) next.push('The published quote reached the modeled exit level. Check Robinhood independently; no order was submitted by this dashboard.');
   else if (sell != null && now != null) next.push(`Needs ${pct(100 * (sell / now - 1), 1)} to reach the sell level (${o.sellAt.why}).`);
   if (o?.later && !reached) next.push(`If the price holds, the sell level drops to about ${px(o.later.price)} on ${shortDay(o.later.session)}.`);
-  if (o?.timeLimit) next.push(`Sold by ${shortDay(o.timeLimit)} at the latest.`);
+  if (o?.timeLimit) next.push(`Modeled holding deadline: ${shortDay(o.timeLimit)}.`);
   return `${many ? `<h4 class="g-sym">${esc(p.symbol)}</h4>` : ''}
     <p class="g-sub">Bought ${shortDay(p.enteredAt)}.${chg == null ? '' : ` <span class="${cls(chg)}">${chg >= 0 ? 'Up' : 'Down'} ${Math.abs(chg).toFixed(1)}%</span> since then.`}</p>
     ${track}<ul class="g-next">${next.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
@@ -863,15 +857,15 @@ function renderGlance() {
   if (!D.dled) { el.innerHTML = `<div class="g-panel g-now"><p class="g-sub">Loading the bot's latest records…</p></div>`; return; }
   const ps = dipPositions(), opt = D.bled?.open, mk = marketState(), ma = madeAllTime(), vb = D.privateBroker;
   const names = [...ps.map(p => p.symbol), ...(opt ? [opt.label] : [])];
-  const title = names.length ? 'Holding ' + (names.length > 2 ? names.slice(0, -1).join(', ') + ' and ' + names.slice(-1) : names.join(' and ')) : 'All cash';
+  const title = names.length ? 'Published ledger: ' + (names.length > 2 ? names.slice(0, -1).join(', ') + ' and ' + names.slice(-1) : names.join(' and ')) : 'No open positions in the published ledger';
   const priceAge = D.gate?.generatedAt ? `Prices as of ${ago(D.gate.generatedAt)}. ` : '';
   const hero = `<div class="g-panel g-now">
     <div class="g-head"><h2 class="g-title">${esc(title)}</h2><span class="g-chip ${mk.k}">${mk.label}</span></div>
-    ${ps.length ? ps.map(p => positionBlock(p, ps.length > 1)).join('') : `<p class="g-sub">Nothing is held right now. The bot buys when one of its funds drops sharply while still in a longer uptrend.</p>`}
+    ${ps.length ? ps.map(p => positionBlock(p, ps.length > 1)).join('') : `<p class="g-sub">This ledger is not a live brokerage reading. The scanner can flag setups for paper research.</p>`}
     <p class="g-note">${priceAge}Next scheduled check ${nextCheck()}.</p></div>`;
   const closed = vb ? vb.realizedPnlUsd : ma.closed, open = vb ? vb.unrealizedPnlUsd : ma.open;
   const nClosed = (D.dled?.trades || []).length + liveSpreadTrades().length;
-  const money = `<div class="g-panel"><h3>Real money so far</h3>
+  const money = `<div class="g-panel"><h3>${vb ? 'Private broker P&amp;L' : 'Published ledger estimates · not broker-confirmed'}</h3>
     <div class="g-two"><div><span class="g-num ${cls(closed)}">${usd(closed)}</span><span class="g-cap">${nClosed} finished trade${nClosed === 1 ? '' : 's'}</span></div>
     <div><span class="g-num ${cls(open)}">${usd(open)}</span><span class="g-cap">${names.length ? 'still open, not sold yet' : 'nothing open'}</span></div></div>
     ${D.score?.trades?.length ? `<div class="g-vs"><span>Same money, same days, if it had just…</span><div><b>sat in SPY</b><em class="${cls(D.score.totals.spy)}">${usd(D.score.totals.spy)}</em></div><div><b>sat in savings (${D.score.savingsApyPct}%)</b><em class="${cls(D.score.totals.savings)}">${usd(D.score.totals.savings)}</em></div><p>${esc(D.score.verdict)}</p></div>` : ''}
@@ -916,7 +910,7 @@ function renderKpis() {
     ['Broker positions', D.privateBroker ? String(D.privateBroker.positionsCount) : 'NOT VERIFIED',
       D.privateBroker ? 'Count confirmed by private Robinhood reconciliation · no symbols published' : 'This site cannot read private holdings. Published-ledger positions below may not match Robinhood.', D.privateBroker ? 'up' : 'warn'],
     ['ClaudeBot health', botHealth().status, botHealth().ok ? 'scan ' + Math.round(botHealth().sigAge) + 'm · trader ' + Math.round(botHealth().runAge) + 'm ago' : botHealth().issues[0], botHealth().ok ? 'up' : 'warn'],
-    ['Trading today', tradingToday()[0], tradingToday()[1] + (D.sig?.regime?.riskOff ? ' · crypto risk-off' : ''), tradingToday()[2]],
+    ['Order status', tradingToday()[0], tradingToday()[1] + (D.sig?.regime?.riskOff ? ' · crypto risk-off' : ''), tradingToday()[2]],
     ['Market', D.latest?.regime?.label || '–', 'call: ' + (D.latest?.action || '–'), /OFF/.test(D.latest?.regime?.label || '') ? 'down' : ''],
     ['Published-ledger positions (verify at broker)', String(open), (lp.join(' · ') || 'all cash') + (paperSpread() ? ` · paper: ${paperSpread()}` : ''), open ? 'org' : ''],
     ['Ledger-only gains (NOT broker confirmed)', `Closed ${usd(ma.closed)}\nOpen ${usd(ma.open)}`, `Today ${usd(mt.total)} modeled/recorded · excludes PAPER and unknown-tag options · crypto index is not cash P&L`, 'warn'],
@@ -1075,12 +1069,12 @@ const CONSOLES = {
     const h = D.health, r = D.latest?.regime;
     return `<div class="ch"><h2>🛋️ Lobby · Overview</h2><span class="who">Claude (CEO) and Atlas (COO)</span></div>
     <div class="cgrid">
-      ${card('ClaudeBot health', `<div class="big ${botHealth().ok ? 'up' : 'warn'}">${botHealth().status}</div><p>${botHealth().ok ? 'Price scan and hourly trader are running on schedule.' : esc(botHealth().issues.join(' · '))}</p><p>Trading today: <b>${tradingToday()[0]}</b> · ${esc(tradingToday()[1])}</p>`)}
+      ${card('ClaudeBot health', `<div class="big ${botHealth().ok ? 'up' : 'warn'}">${botHealth().status}</div><p>${botHealth().ok ? 'Published scan and journal checks are on schedule.' : esc(botHealth().issues.join(' · '))}</p><p>Trading today: <b>${tradingToday()[0]}</b> · ${esc(tradingToday()[1])}</p>`)}
       ${card('Market regime', `<div class="big ${/OFF/.test(r?.label || '') ? 'down' : 'up'}">${esc(r?.label || '–')}</div><p>${esc(r?.detail || '')}</p><p>Today's call: <b>${esc(D.latest?.action || '–')}</b></p>`)}
-      ${card('ClaudeBot', `<div class="big ${cls(cryptoIdx() - 100)}">${pct(cryptoIdx() - 100)}</div><p>Crypto simulated/index snapshot; options ${usd(optPnl())} live-tagged ledger estimate (not broker-verified)</p><p>${livePos().length ? 'Open: ' + esc(livePos().join(' · ')) : 'All cash right now'}${paperSpread() ? ' · paper: ' + esc(paperSpread()) : ''}</p>`)}
-      ${card('Legacy Teststock engine (not ClaudeBot)', `<p>The older stock engine reports <b>${esc(h?.status || '–')}</b> with new risk <b>${esc(h?.newRiskPermission || '–')}</b>. Its live trading is locked by design and ClaudeBot does not depend on it. Its reasons:</p><ul class="list">${(h?.reasons || []).map(x => li(esc(x), 'y')).join('') || li('Nothing blocking', 'g')}</ul>`, 'span2')}
+      ${card('ClaudeBot', `<div class="big ${cls(cryptoIdx() - 100)}">${pct(cryptoIdx() - 100)}</div><p>Crypto simulated/index snapshot; options ${usd(optPnl())} live-tagged ledger estimate (not broker-verified)</p><p>${livePos().length ? 'Open: ' + esc(livePos().join(' · ')) : 'No open position in the public ledger'}${paperSpread() ? ' · paper: ' + esc(paperSpread()) : ''}</p>`)}
+      ${card('Legacy Teststock engine (not ClaudeBot)', `<p>The older stock engine reports <b>${esc(h?.status || '–')}</b>. These are legacy research flags, not permission to place orders. Its reasons:</p><ul class="list">${(h?.reasons || []).map(x => li(esc(x), 'y')).join('') || li('Nothing blocking', 'g')}</ul>`, 'span2')}
       ${orgCard()}
-      ${card('Up next', `<ul class="list">${li('Price scan: every hour at :04')}${li('ClaudeBot trade check: every hour at :14')}${li(blackoutToday() ? 'Options: no new spreads today (' + esc(blackoutToday()) + ')' : 'Options: entries 9:00–1:30 CT', blackoutToday() ? 'y' : 'g')}</ul>`)}
+      ${card('Up next', `<ul class="list">${li('Price scan: every hour at :04')}${li('ClaudeBot research check: historically hourly')}${li(blackoutToday() ? 'Options: no new spreads today (' + esc(blackoutToday()) + ')' : 'Options: research only', blackoutToday() ? 'y' : 'g')}</ul>`)}
     </div>`;
   },
   research() {
