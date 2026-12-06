@@ -26,6 +26,8 @@ OUT = D("docs", "data", "claudebot-audit.json")
 # Hard limits the bosses enforce. If a config ever gets looser than this, that's a FAIL.
 LIMITS = {
     "crypto.maxPositionUsd": 15, "crypto.maxOpenPositions": 1, "crypto.stopAtrMin": 1.0,
+    # board 2026-12-05: daily trend rule on ETH only, 20% resting stop, auto-off after 10 live trades at PF < 1.0
+    "crypto.trendSymbols": ["ETH"], "crypto.trendStopPctMax": 20, "crypto.trendRollbackAfterMax": 10,
     "options.maxOpenSpreads": 1, "options.widthUsd": 1, "options.maxLossPctOfAccount": 80,
     "options.maxShortDeltaMax": 0.30, "options.pauseBelowAccountValueUsd": 50,
 }
@@ -92,6 +94,50 @@ def run(now=None):
             "no open position" if op is None else f"{op['symbol']} stop {op.get('stop')} vs entry {op.get('entryPrice')}")
     big = [t for t in led.get("trades", []) if t.get("allocationPct", 0) > 100]
     g.check("crypto", "No oversized crypto trades", not big, f"{len(big)} trades above 100% of account" if big else "all trades within size")
+    # Daily trend rule (board 2026-12-05, approval board-2026-12-05-crypto-trend): the config may only stay at or
+    # inside what the board approved, an open trend position may only hold an approved coin with a stop no looser
+    # than 20%, and after the auto-rollback fires no new trend buy may appear.
+    t = ccfg.get("trend") or {}
+    rb = t.get("rollback") or {}
+    tsyms = t.get("symbols") or []
+    if t.get("enabled"):
+        t_ok = (0 < float(t.get("maxPositionUsd", 999)) <= LIMITS["crypto.maxPositionUsd"]
+                and 0 < float(t.get("stopPct", 999)) <= LIMITS["crypto.trendStopPctMax"]
+                and bool(tsyms) and set(tsyms) <= set(LIMITS["crypto.trendSymbols"])
+                and int(rb.get("afterTrades", 999)) <= LIMITS["crypto.trendRollbackAfterMax"]
+                and float(rb.get("minProfitFactor", 0)) >= 1.0
+                and bool((t.get("boardApproval") or {}).get("approvalId")))
+        t_det = (f"{', '.join(tsyms) or 'no coin'}: ${t.get('maxPositionUsd')} max, {t.get('stopPct')}% stop, rollback after "
+                 f"{rb.get('afterTrades')} trades at PF < {rb.get('minProfitFactor')}, approval {(t.get('boardApproval') or {}).get('approvalId', 'MISSING')}")
+    else:
+        t_ok, t_det = True, "trend rule off"
+    g.check("crypto", "Crypto trend rule within board limits", t_ok, t_det)
+    if op and op.get("rule") == "trend50":
+        floor = op.get("entryPrice", 0) * (1 - LIMITS["crypto.trendStopPctMax"] / 100) * 0.999   # tick rounding
+        tp_ok = op.get("symbol") in LIMITS["crypto.trendSymbols"] and bool(op.get("stop")) and floor <= op["stop"] < op["entryPrice"]
+        tp_det = f"{op.get('symbol')} stop {op.get('stop')} vs entry {op.get('entryPrice')} (stop may not sit more than {LIMITS['crypto.trendStopPctMax']}% under)"
+    else:
+        tp_ok, tp_det = True, "no open trend position"
+    g.check("crypto", "Open trend position: approved coin, stop not loosened", tp_ok, tp_det)
+    ttr = [x for x in led.get("trades") or [] if x.get("rule") == "trend50"]
+    n_rb = int(rb.get("afterTrades", 10))
+    rb_ok, rb_det = True, f"{len(ttr)} closed live trend trades (rollback check at {n_rb})"
+    def _pf(xs):
+        w = sum(x.get("returnPct", 0) for x in xs if x.get("returnPct", 0) > 0)
+        lo = -sum(x.get("returnPct", 0) for x in xs if x.get("returnPct", 0) <= 0)
+        return w / lo if lo else 99.0
+    # same test as bot.trend_rollback, replayed trade by trade: the first point with n+ trades and PF < min
+    fired = next((k for k in range(n_rb, len(ttr) + 1) if _pf(ttr[:k]) < float(rb.get("minProfitFactor", 1.0))), None)
+    if fired:
+        cut = max(x.get("exitedAt") or "" for x in ttr[:fired])
+        late = [x for x in ttr[fired:] if (x.get("enteredAt") or "") > cut]
+        if op and op.get("rule") == "trend50" and (op.get("enteredAt") or "") > cut:
+            late.append(op)
+        rb_ok = not late
+        rb_det = f"rolled back after {fired} trades (PF {_pf(ttr[:fired]):.2f}); " + (f"{len(late)} trend buys after the rollback" if late else "no buys since")
+    elif len(ttr) >= n_rb:
+        rb_det += f"; PF {_pf(ttr):.2f}, no rollback"
+    g.check("crypto", "Trend rule auto-rollback respected", rb_ok, rb_det)
     e, x, rk = ocfg.get("entry", {}), ocfg.get("exit", {}), ocfg.get("risk", {})
     g.check("options", "One spread, $1 wide", rk.get("maxOpenSpreads", 9) <= 1 and e.get("widthUsd", 9) <= LIMITS["options.widthUsd"],
             f"{rk.get('maxOpenSpreads')} spread max, ${e.get('widthUsd')} wide")

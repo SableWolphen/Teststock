@@ -65,3 +65,34 @@ o = with_patch(lambda p, d: ({**d, "positions": [ok], "open": None} if p.endswit
                              {**d, "rules": {**d["rules"], "cheapStock": {**d["rules"]["cheapStock"], "enabled": False}}} if p.endswith("optbuy_config.json") else d))
 assert next(x for r in o["reports"] for x in r["checks"] if x["check"] == "Bought options within limits")["status"] == "fail"   # rule switched off
 print("all audit scenarios pass")
+# Crypto daily trend rule (board 2026-12-05): the audit fails anything looser than the board approved.
+def crypto_guard(cfg_fn=None, led_fn=None):
+    o = with_patch(lambda p, d: (cfg_fn(d) if cfg_fn and p.endswith("claudebot/config.json") else
+                                 led_fn(d) if led_fn and p.endswith("claudebot-ledger.json") else d))
+    return {x["check"]: x["status"] for r in o["reports"] for x in r["checks"] if x["agent"] == "crypto"}
+TR = lambda d, **kw: {**d, "trend": {**(d.get("trend") or {}), "enabled": True, **kw}}
+c = crypto_guard(lambda d: TR(d))
+assert c["Crypto trend rule within board limits"] == "pass", c
+assert crypto_guard(lambda d: TR(d, maxPositionUsd=25))["Crypto trend rule within board limits"] == "fail"        # bigger size
+assert crypto_guard(lambda d: TR(d, stopPct=30))["Crypto trend rule within board limits"] == "fail"               # looser stop
+assert crypto_guard(lambda d: TR(d, symbols=["ETH", "SOL"]))["Crypto trend rule within board limits"] == "fail"   # new coin
+assert crypto_guard(lambda d: TR(d, symbols=["BTC"]))["Crypto trend rule within board limits"] == "fail"          # watched only
+assert crypto_guard(lambda d: TR(d, rollback={"afterTrades": 20, "minProfitFactor": 1.0}))["Crypto trend rule within board limits"] == "fail"
+assert crypto_guard(lambda d: TR(d, rollback={"afterTrades": 10, "minProfitFactor": 0.8}))["Crypto trend rule within board limits"] == "fail"
+assert crypto_guard(lambda d: TR(d, boardApproval={}))["Crypto trend rule within board limits"] == "fail"
+assert crypto_guard(lambda d: TR(d, stopPct=15))["Crypto trend rule within board limits"] == "pass"               # tighter is fine
+pos = {"symbol": "ETH", "rule": "trend50", "enteredAt": "2026-12-07T01:00:00Z", "entryPrice": 4000.0, "stop": 3200.0}
+OPEN = lambda p: (lambda d: {**d, "open": p})
+assert crypto_guard(led_fn=OPEN(pos))["Open trend position: approved coin, stop not loosened"] == "pass"
+assert crypto_guard(led_fn=OPEN({**pos, "stop": 3000.0}))["Open trend position: approved coin, stop not loosened"] == "fail"   # 25% under
+assert crypto_guard(led_fn=OPEN({**pos, "symbol": "DOGE"}))["Open trend position: approved coin, stop not loosened"] == "fail"
+assert crypto_guard(led_fn=OPEN({**pos, "stop": None}))["Open trend position: approved coin, stop not loosened"] == "fail"
+def tr(i, ret): return {"rule": "trend50", "returnPct": ret, "enteredAt": f"2027-01-{i + 1:02d}T00:00:00Z", "exitedAt": f"2027-01-{i + 1:02d}T12:00:00Z"}
+losing = [tr(i, 1.0 if i < 3 else -1.0) for i in range(10)]                     # PF 3/7 < 1 after 10 trades
+RB = "Trend rule auto-rollback respected"
+assert crypto_guard(led_fn=lambda d: {**d, "trades": losing, "open": None})[RB] == "pass"
+assert crypto_guard(led_fn=lambda d: {**d, "trades": losing + [tr(20, 2.0)], "open": None})[RB] == "fail"           # bought after rollback
+assert crypto_guard(led_fn=lambda d: {**d, "trades": losing, "open": {**pos, "enteredAt": "2027-02-01T00:00:00Z"}})[RB] == "fail"
+winning = [tr(i, 2.0 if i < 6 else -1.0) for i in range(10)]                    # PF 12/4: keeps trading
+assert crypto_guard(led_fn=lambda d: {**d, "trades": winning + [tr(20, 1.0)], "open": None})[RB] == "pass"
+print("audit tests ok")
