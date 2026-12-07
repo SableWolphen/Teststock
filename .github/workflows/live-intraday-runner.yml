@@ -76,8 +76,11 @@ jobs:
 
       # A Windows self-hosted runner can have Git Bash installed but missing from PATH.
       # Repair PATH before any step requests shell: bash. Never weaken the trading lock.
+      # Windows PowerShell 5.1 ships with every Windows install; PowerShell 7 (pwsh)
+      # is not installed on the desktop runner, which failed every run since 2026-11-15.
       - name: Locate Git Bash on Windows runner
-        shell: pwsh
+        if: ${{ runner.os == 'Windows' }}
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $candidates = @(
