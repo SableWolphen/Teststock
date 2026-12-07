@@ -18,7 +18,7 @@ const freshness={signalAgeMinutes:age(s.generatedAt),triggerAgeMinutes:age(b.pub
 const maxAge={signalAgeMinutes:20,triggerAgeMinutes:15,intradayAgeMinutes:15,daytraderAgeMinutes:10,qualityAgeMinutes:10};
 const stale=Object.entries(freshness).filter(([k,v])=>!Number.isFinite(v)||v<0||v>maxAge[k]).map(([k])=>k);
 const breaker=d?.circuitBreaker?.state||'UNKNOWN',drawdown=q?.drawdownRisk?.state||'UNKNOWN',data=q?.dataWatchdog?.state||'UNKNOWN';
-const runner=evaluateRunnerHealth({workflowRuns:runnerRuns.workflow_runs||runnerRuns.runs||[],heartbeat:runnerHeartbeat});
+const runner=evaluateRunnerHealth({workflowRuns:runnerRuns.workflow_runs||runnerRuns.runs||[],heartbeat:runnerHeartbeat,retired:runnerRuns.retired===true});
 let newRisk='ALLOWED';const reasons=[];
 if(stale.length){newRisk='BLOCKED';reasons.push(`stale: ${stale.join(', ')}`);}
 if(!SAFETY_POLICY.liveExecutionEnabled){newRisk='BLOCKED';reasons.push('canonical live deployment lock');}

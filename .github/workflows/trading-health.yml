@@ -50,7 +50,12 @@ jobs:
         run: |
           set -euo pipefail
           runner_state="$RUNNER_TEMP/teststock-live-runner-runs.json"
-          gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/live-intraday-runner.yml/runs?per_page=20" > "$runner_state"
+          state=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/live-intraday-runner.yml" -q .state 2>/dev/null || echo unknown)
+          if [ "$state" = "disabled_manually" ]; then
+            echo '{"retired":true,"workflow_runs":[]}' > "$runner_state"
+          else
+            gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/live-intraday-runner.yml/runs?per_page=20" > "$runner_state"
+          fi
           echo "TESTSTOCK_RUNNER_RUNS_FILE=$runner_state" >> "$GITHUB_ENV"
 
       # Rebuild the short-lived inputs that health actually measures. Previously

@@ -3,7 +3,9 @@ const minutesBetween=(now,value)=>{
   return Number.isFinite(stamp)?Math.max(0,(now-stamp)/60000):Infinity;
 };
 
-export function evaluateRunnerHealth({workflowRuns=[],heartbeat=null,now=Date.now()}={}){
+export function evaluateRunnerHealth({workflowRuns=[],heartbeat=null,retired=false,now=Date.now()}={}){
+  // The desktop runner was retired on 2026-12-07: nothing runs on the owner's PC.
+  if(retired)return {state:'RETIRED',healthy:true,source:'GITHUB_ACTIONS',ageMinutes:null,note:'Desktop self-hosted runner retired; all automation runs on GitHub-hosted runners.'};
   if(heartbeat?.state==='ACTIVE'){
     const ageMinutes=minutesBetween(now,heartbeat.updatedAt);
     if(ageMinutes<=3)return {state:'ACTIVE',healthy:true,source:'PRIVATE_RUNTIME_HEARTBEAT',ageMinutes};
