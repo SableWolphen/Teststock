@@ -177,6 +177,11 @@ jobs:
             exit 0
           fi
 
+          state=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/live-intraday-runner.yml" -q .state 2>/dev/null || echo unknown)
+          if [ "$state" != "active" ]; then
+            echo "Desktop live-intraday runner is $state (owner wants nothing run on the PC); nothing to dispatch."
+            exit 0
+          fi
           existing="$(gh run list --workflow live-intraday-runner.yml --limit 10 --json databaseId,status 2>/dev/null || echo '[]')"
           if echo "$existing" | jq -e 'any(.[]; .status == "queued" or .status == "in_progress")' >/dev/null 2>&1; then
             echo "Live Teststock executor is already queued/running; it will consume the actionable dispatch on its next fast cycle."

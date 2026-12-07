@@ -145,6 +145,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          state=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/live-intraday-runner.yml" -q .state 2>/dev/null || echo unknown)
+          if [ "$state" != "active" ]; then
+            echo "Desktop live-intraday runner is $state (owner wants nothing run on the PC); nothing to dispatch."
+            exit 0
+          fi
           runs=$(gh run list --workflow live-intraday-runner.yml --limit 20 --json status,conclusion,createdAt,updatedAt)
           if echo "$runs" | jq -e 'any(.[]; .status=="queued" or .status=="in_progress")' >/dev/null; then
             echo "Live trading runner is already queued or in progress; nothing to do"
