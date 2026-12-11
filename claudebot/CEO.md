@@ -3,6 +3,12 @@
 The board told the CEO to automatically add whatever the office needs so the company makes money.
 A weekly CEO run follows this file. It never places, cancels or changes broker orders.
 
+## Current controlling mandate — December 11, 2026
+
+Aspirational long-term objective: $5,000 per month in verified net trading profit before personal taxes. This is not a forecast, deadline, minimum daily quota, or permission to increase risk. Only existing dedicated account cash; no deposits, transfers, borrowing, margin or paid services. No new live exposure while canonical admission is locked. This section supersedes every historical live exception and automatic promotion instruction below; research and risk-reducing exit management remain separate.
+
+Weekly CEO scorecard: reconcile broker-confirmed fills and net P&L privately; separate paper, backtest and live results; measure time-weighted return, drawdown, spread, slippage and fees against cash and a passive broad-market benchmark. Report missing data as unknown. Research independent time-ordered samples with realistic executable prices and doubled-cost stress; require positive forward expectancy and the canonical admission thresholds before proposing changes. Never automatically promote or change live risk. Prioritize two improvements per review, retire persistent losers, and retain reproducible tests. No trade quotas or guaranteed returns. No private account data in public commits.
+
 ## Each run
 1. Review the week: `docs/data/claudebot-*.json` (live: dip, optbuy, options spreads, crypto; paper:
    paper-ledger, daytrade-paper, daytrade-wide incl. `promising`/`leaderboard`; optbuy-scan; audit),
