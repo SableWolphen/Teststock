@@ -77,6 +77,11 @@ assert act({**F, "buyingPower": 3, "accountValue": 80}, PK)["do"] == "need_symbo
 FP = {**F, "buyingPower": 3, "accountValue": 80, "symbols": {**F["symbols"], "VOO": {"price": 610, "heldQty": 0.1}}}
 a = act(FP, PK); assert a["do"] == "sell_park" and a["quantity"] == "0.100000", a          # a dip needs the cash: sell the park first
 a = act({**FP, "buyingPower": 64, "symbols": {**FP["symbols"], "VOO": {"price": 610, "heldQty": 0}}}, {**LED}); assert a["do"] == "buy" and a["symbol"] == "SPY", a
+# loss limits (board 2026-12-11): the live planner proposes no buys and no park sale while braked
+_brk = {"brakeUntil": "2099-01-01", "brakeReason": "test"}
+_a = db.plan(copy.deepcopy(FP), cfg, copy.deepcopy(PK), _brk)["actions"][0]; assert _a["do"] == "none" and "loss limits" in _a["reason"], _a
+_a = db.plan(copy.deepcopy({**NOD, "buyingPower": 30, "accountValue": 80}), cfg, copy.deepcopy(LED), _brk)["actions"][0]; assert _a["do"] == "none", _a
+_a = db.plan(copy.deepcopy(FP), cfg, copy.deepcopy(PK), {})["actions"][0]; assert _a["do"] == "sell_park", _a   # no brake: unchanged
 print("all dip desk scenarios pass")
 
 # partial sale (board trim to 25%): the sold part becomes a finished trade, the rest stays open at its cost

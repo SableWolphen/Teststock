@@ -220,7 +220,28 @@ def _plan(facts, cfg, led):
 
 
 
-def plan(facts, cfg, led):
+def plan(facts, cfg, led, risk_state=None):
+    """Loss limits (board 2026-12-11): while the governor's daily loss limit or loss brake is on, the
+    planner proposes no new dip or park buys (and so never sells the park to fund a buy that would be
+    denied). Exits are unaffected. The live `plan` command passes docs/data/claudebot-risk-state.json;
+    callers that pass no risk_state (paper desks, research) are not braked."""
+    res = _plan_park(facts, cfg, led)
+    a = res["actions"][0]
+    if risk_state is not None and a.get("do") in ("buy", "buy_park", "sell_park"):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import governor
+        st = risk_state
+        try:
+            av = float(facts.get("accountValue") or 0)
+            why = governor.buy_brake(st, av, ts(facts["now"]))
+        except Exception:  # noqa: BLE001
+            why = []
+        if why:
+            return {"actions": [{"do": "none", "reason": "paused by loss limits: " + "; ".join(why)}]}
+    return res
+
+
+def _plan_park(facts, cfg, led):
     """Board 2026-11-20 ("make as much money as possible by holding"): idle cash is parked in a broad
     market fund (risk.park.symbol, VOO) instead of sitting at $0 return. When a dip signal needs the
     money, the park is sold first; whatever is left over after the day's dip buys is parked again.
@@ -273,7 +294,9 @@ def main(argv=None):
     def log(act, det):
         led.setdefault("runs", []).append({"t": iso(now), "action": act, "detail": det}); led["runs"] = led["runs"][-60:]
     if a.cmd == "plan":
-        print(json.dumps(plan(load(a.facts), cfg, led), indent=1)); return 0
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import governor
+        print(json.dumps(plan(load(a.facts), cfg, led, governor.load(governor.STATE_FILE, {}) or {}), indent=1)); return 0
     ps = positions(led)
     if a.cmd in ("park-open", "park-close"):
         psym = cfg["risk"]["park"]["symbol"]; P = led.get("park")
