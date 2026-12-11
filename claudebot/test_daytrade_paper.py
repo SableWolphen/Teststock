@@ -26,3 +26,18 @@ early = {**full, "date": "2026-11-05", "data": {"results": [{"symbol": "SPY", "b
 assert dp.run(early, led)["status"] == "wait"                                                      # day not finished yet
 assert led["leaderboard"] and {r["id"] for r in led["leaderboard"]} == {"orb", "gap", "vwap", "mom"}
 print("all day-trade paper scenarios pass")
+
+# GitHub edition: a run that starts after midnight New York time still replays the missed sessions.
+os.environ.setdefault("ALPACA_API_KEY", "x"); os.environ.setdefault("ALPACA_API_SECRET", "x")
+sp2 = importlib.util.spec_from_file_location("dpg", os.path.join(os.path.dirname(os.path.abspath(__file__)), "daytrade_paper_gh.py"))
+dpg = importlib.util.module_from_spec(sp2); sp2.loader.exec_module(dpg)
+assert dpg.missing_sessions({"2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08", "2026-12-11"}, ["2026-12-03", "2026-12-04"], "2026-12-11") == ["2026-12-07", "2026-12-08", "2026-12-11"]
+assert dpg.missing_sessions({"2026-12-04"}, ["2026-12-04"], "2026-12-05") == []
+assert dpg.missing_sessions({"2026-12-08"}, [], "2026-12-08") == ["2026-12-08"]
+assert dpg.missing_sessions({"2026-12-12"}, [], "2026-12-11") == []                                 # never a future day
+daily = {"SPY": [{"t": "2026-12-07T05:00:00Z", "c": 100.0}, {"t": "2026-12-08T05:00:00Z", "c": 99.0}]}
+five = [{"t": "2026-12-08T14:30:00Z", "o": 98, "h": 98.5, "l": 97.5, "c": 98.2, "v": 10}]
+inp = dpg.day_input("2026-12-08", daily, lambda s, d: five)
+assert inp["symbols"]["SPY"]["prevClose"] == 100.0 and len(inp["symbols"]["SPY"]["bars"]) == 1    # prior day's close, not the same day's
+assert dpg.day_input("2026-12-07", daily, lambda s, d: five)["symbols"] == {}                       # no earlier close in the window
+print("day-trade paper backfill scenarios pass")
