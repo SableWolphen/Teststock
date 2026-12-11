@@ -77,6 +77,20 @@ def options_open():
         return True    # unknown: don't hold cash back, the broker's buying power is the limit
 
 
+def cash_desks_on():
+    """True when another desk may need real cash soon, so the park keeps risk.park.keepCashUsd free:
+    the options-buying desk or the gap-down desk is switched on, or the spread desk is live with no
+    spread open. Board 2026-12-11 switched options buying off, so that cash was sitting idle.
+    Unknown state: keep the cash, as before."""
+    try:
+        for name in ("optbuy_config.json", "gap_config.json"):
+            if load(os.path.join(HERE, name)).get("enabled"):
+                return True
+        return not options_open()
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def positions(led):
     if led.get("positions") is not None:
         return led["positions"]
@@ -269,7 +283,8 @@ def _plan_park(facts, cfg, led):
         return {"actions": [{"do": "sell_park", "symbol": psym, "quantity": f"{q:.6f}",
                              "reason": f"free cash for a {a['symbol']} {a.get('rule', 'dip')} buy (${a['dollarAmount']})"}]}
     if a["do"] == "none" and not any(w in a.get("reason", "") for w in ("market closed", "reconcile", "disabled", "paused", "invalid")):   # never park while books need reconciling
-        spare = round(bp - max(cfg["risk"]["minBuyingPowerAfterUsd"], float(pk.get("keepCashUsd", 0))), 2)   # keep cash for the options desk
+        keep = float(pk.get("keepCashUsd", 0)) if cash_desks_on() else 0.0   # keep cash only while another desk can use it
+        spare = round(bp - max(cfg["risk"]["minBuyingPowerAfterUsd"], keep), 2)
         if spare >= float(pk.get("minUsd", 2)):
             return {"actions": [{"do": "buy_park", "symbol": psym, "dollarAmount": f"{spare:.2f}",
                                  "why": f"no dip trade needs the cash right now; holding the market ({psym}) instead of $0 in cash. " + a.get("reason", "")}]}

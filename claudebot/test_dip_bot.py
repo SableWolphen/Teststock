@@ -77,6 +77,13 @@ assert act({**F, "buyingPower": 3, "accountValue": 80}, PK)["do"] == "need_symbo
 FP = {**F, "buyingPower": 3, "accountValue": 80, "symbols": {**F["symbols"], "VOO": {"price": 610, "heldQty": 0.1}}}
 a = act(FP, PK); assert a["do"] == "sell_park" and a["quantity"] == "0.100000", a          # a dip needs the cash: sell the park first
 a = act({**FP, "buyingPower": 64, "symbols": {**FP["symbols"], "VOO": {"price": 610, "heldQty": 0}}}, {**LED}); assert a["do"] == "buy" and a["symbol"] == "SPY", a
+# idle cash (board 2026-12-11 options buying off): the park keeps keepCashUsd only while another desk can use it
+_cdo = db.cash_desks_on; cfg["risk"]["park"]["keepCashUsd"] = 26
+db.cash_desks_on = lambda: True
+a = act({**NOD, "buyingPower": 30, "accountValue": 80}); assert a["do"] == "buy_park" and a["dollarAmount"] == "4.00", a   # keeps $26 back
+db.cash_desks_on = lambda: False
+a = act({**NOD, "buyingPower": 30, "accountValue": 80}); assert a["do"] == "buy_park" and a["dollarAmount"] == "29.00", a  # parks all but $1
+db.cash_desks_on = _cdo; cfg["risk"]["park"].pop("keepCashUsd")
 # loss limits (board 2026-12-11): the live planner proposes no buys and no park sale while braked
 _brk = {"brakeUntil": "2099-01-01", "brakeReason": "test"}
 _a = db.plan(copy.deepcopy(FP), cfg, copy.deepcopy(PK), _brk)["actions"][0]; assert _a["do"] == "none" and "loss limits" in _a["reason"], _a
