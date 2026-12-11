@@ -30,7 +30,8 @@ BT = os.path.join(ROOT, "docs", "data", "claudebot-daytrade-backtest.json")
 POSITION_USD = 25.0
 _sp = importlib.util.spec_from_file_location("dtb", os.path.join(HERE, "daytrade_backtest.py"))
 dtb = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(dtb)
-DEFAULTS = {"orb": {"mins": 30, "r": 2.0}, "gap": {"gap": 1.0, "stop": 1.0}, "vwap": {"k": 0.5}, "mom": {"m": 0.6}}
+DEFAULTS = {"orb": {"mins": 30, "r": 2.0}, "gap": {"gap": 1.0, "stop": 1.0}, "vwap": {"k": 0.5}, "mom": {"m": 0.6},
+            "gaplive": {"gap": 1.0, "stop": 1.0}}   # gaplive: the gap rule as the hourly live desk would trade it
 
 
 def load(p, d=None):
