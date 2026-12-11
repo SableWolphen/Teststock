@@ -24,7 +24,7 @@ assert all(abs(t["pnlUsd"] - 25 * t["retPct"] / 100) < 0.01 for s in led["strate
 assert dp.run(copy.deepcopy(full), led)["status"] == "skip"                                       # once per day
 early = {**full, "date": "2026-11-05", "data": {"results": [{"symbol": "SPY", "bars": [{**b, "begins_at": b["begins_at"].replace("11-04", "11-05")} for b in rh(40)]}]}}
 assert dp.run(early, led)["status"] == "wait"                                                      # day not finished yet
-assert led["leaderboard"] and {r["id"] for r in led["leaderboard"]} == {"orb", "gap", "vwap", "mom"}
+assert led["leaderboard"] and {r["id"] for r in led["leaderboard"]} == {"orb", "gap", "vwap", "mom", "gaplive"}
 print("all day-trade paper scenarios pass")
 
 # GitHub edition: a run that starts after midnight New York time still replays the missed sessions.

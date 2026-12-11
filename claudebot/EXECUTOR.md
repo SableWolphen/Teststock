@@ -49,7 +49,7 @@ bot's own resting orders does not need it.
 the account is 5% below its value at the day's first governor check, and for 5 days after the account
 falls 15% below its high. Sells, stops and exits are never blocked. Always pass the live `accountValue`
 from `get_portfolio`: the governor records the day's start and the high in
-`docs/data/claudebot-risk-state.json`, which the commit step below includes. A loss-limit DENY is normal:
+`docs/data/claudebot-risk-state.json docs/data/claudebot-gap-ledger.json`, which the commit step below includes. A loss-limit DENY is normal:
 log it and carry on with exits; do not sell the park to fund a buy (the dip planner already skips it).
 
 **Market calendar (2026-11-26):** holidays and early closes live only in `claudebot/mktcal.py`. Every
@@ -66,6 +66,7 @@ matter on THIS run (Chicago time), then commit and stop. Exits are never skipped
 | B options spreads (PAPER, paused 2026-11-20) | every run while a paper spread is open; when flat, only at runs 9:00-13:30 CT |
 | E Dip desk | every run: buys at the first run of the day where a fund qualifies (hourly: 8:44, 9:44, 10:14, 11:14, 12:14, 1:14, 2:14, 2:44; board 2026-11-06), stops, bounce and time exits at every run too |
 | E7 options-buying | every run while an option is held (the exit follows the stock); when flat and `claudebot/optbuy_config.json` has `"enabled": true`, every run 8:40-14:59 CT (board 2026-11-11: buys and sells all day) |
+| E8 gap-down desk (OFF) | every run while `docs/data/claudebot-gap-ledger.json` has an `open` position; when flat, only the 8:44 CT run and only if `claudebot/gap_config.json` has `"enabled": true` and a `boardApproval` (built OFF 2026-12-11) |
 | C Paper Lab | never: Sim was fired 2026-11-03 |
 | C3 day-trade paper | never: GitHub Actions replays each day for free after the close |
 | C2 promote + D audit | every run (local scripts, cheap) |
@@ -109,7 +110,7 @@ returns `none`/`wait`. Never place a buy when the ledger already has an open pos
 ```
 python3 claudebot/bot.py snapshot /tmp/facts.json
 # (run Parts B, E, C, C3, C2 and D below first, then:)
-git add docs/data/claudebot-ledger.json docs/data/claudebot-options-ledger.json docs/data/claudebot-paper-ledger.json docs/data/claudebot-audit.json docs/data/claudebot-dip-ledger.json docs/data/claudebot-risk-state.json docs/data/claudebot-daytrade-paper.json docs/data/claudebot-optbuy-ledger.json claudebot/options_config.json
+git add docs/data/claudebot-ledger.json docs/data/claudebot-options-ledger.json docs/data/claudebot-paper-ledger.json docs/data/claudebot-audit.json docs/data/claudebot-dip-ledger.json docs/data/claudebot-risk-state.json docs/data/claudebot-gap-ledger.json docs/data/claudebot-daytrade-paper.json docs/data/claudebot-optbuy-ledger.json claudebot/options_config.json
 git commit -m "ClaudeBot run <UTC time>: <what happened>"
 git pull --rebase -X theirs origin main && git push origin HEAD:main
 ```
@@ -319,6 +320,24 @@ all free cash (minus $1) across the day's signals; always buy exactly the `dolla
 6. `none`: `dip_bot.py log --action hold --detail "<reason>"` (skip when the reason is "market closed").
 7. `mark`: after the loop, while anything is held, run `python3 claudebot/dip_bot.py mark /tmp/dfacts.json` (needs `symbols[SYM].price` for held symbols) so the site can show what was made today.
 Add `docs/data/claudebot-dip-ledger.json` to the same commit.
+
+## E8. Gap-down desk (built OFF 2026-12-11; runs only when `gap_config.json` is enabled with a board approval)
+
+One fund, one trade a day, never overnight. It buys at the 8:44 CT run a fund that opened 1%+ below yesterday's
+close and is still below it, and sells at a later run at the 1% stop, back at yesterday's close, or at the
+2:44 CT run. Fractional shares can't carry a resting stop on Robinhood, so the stop is checked each run.
+1. Facts -> `/tmp/gfacts.json`: `{"now", "accountValue", "buyingPower", "symbols": {SYM: {"open", "prevClose", "price", "heldQty"}}}`
+   for the funds in `gap_config.json` (today's open and yesterday's close from `get_equity_historicals` daily bars,
+   price from `get_equity_quotes`, heldQty from `get_equity_positions`). Only the held fund is needed while one is open.
+2. `python3 claudebot/gap_bot.py plan /tmp/gfacts.json` and do the first action:
+   - `buy`: governor check (desk gap, side buy, usd = dollarAmount) must ALLOW; `review_equity_order` then
+     `place_equity_order` type market, dollar_amount, time_in_force gfd, fresh ref_id. Use the confirmed fill only, then
+     `gap_bot.py open --symbol SYM --price <avg fill> --usd <filled dollars> --qty <filled qty> --prev-close <prevClose>`.
+   - `sell`: governor check (desk gap, side sell, quantity) must ALLOW; market sell of that quantity, gfd. On the confirmed fill
+     `gap_bot.py close --price <avg fill> --reason <reason>`.
+   - `reconcile`: find the filled sell in `get_equity_orders` and record it with `close`; if none, log it and stop.
+   - `need_symbol`, `none`: fetch the symbol or do nothing.
+3. Add `docs/data/claudebot-gap-ledger.json` to the commit.
 
 ## E7. Options-buying desk (LIVE, single-leg calls; board 2026-11-20: cheap-stock rule only, $25 max, sells at +10% via a resting order, premium stop -30%), right after the Dip desk
 

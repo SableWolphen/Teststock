@@ -7,7 +7,7 @@ exit code 0 = allow, 1 = deny (reasons printed). It reads the configs and ledger
 enforces HARD ceilings written here, so loosening a config file cannot loosen the governor.
 
 Input JSON:
-  {"desk": "dip"|"optbuy"|"spread"|"crypto", "side": "buy"|"sell", "symbol": "XLK",
+  {"desk": "dip"|"optbuy"|"spread"|"crypto"|"park"|"gap", "side": "buy"|"sell", "symbol": "XLK",
    "usd": 25.0 (buys: dollars to spend; option buys: premium x 100), "quantity": "0.14" (sells),
    "accountNickname": "MCP", "accountValue": 117.2, "buyingPower": 92.1,
    "quoteAgeSec": 12, "now": "2026-11-03T20:14:00Z",
@@ -41,6 +41,7 @@ HARD = {   # never above these, whatever the configs say (changing them needs th
     "neverSell": ["KO"],
     "park.symbols": ["VOO", "SPY", "IVV"],   # broad S&P 500 funds only
     "crypto.maxPositionUsd": 15, "crypto.symbols": ["BTC", "ETH"],   # board 2026-12-05: daily trend rule, ETH live
+    "gap.maxPctOfAccount": 25, "gap.maxOpen": 1,   # board 2026-12-11: gap-down desk, built OFF
     "spread.maxOpen": 1, "spread.widthUsd": 1, "spread.maxLossPctOfAccount": 20,   # board 2026-12-11 "Loss limits": was 80% (2026-11-19)
 }
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -219,6 +220,31 @@ def check(o, root_loader=load):
                 deny.append("park buy must leave $1 in cash")
         elif not ((led.get("park") or {}).get("symbol") == sym):
             deny.append("the ledger holds no parked shares of that fund")
+    elif desk == "gap":
+        # Board 2026-12-11 ("Build it"): gap-down day-trade desk, OFF until the board approves it live.
+        cfg = L("claudebot/gap_config.json", {}) or {}; r = cfg.get("risk", {})
+        led = L("docs/data/claudebot-gap-ledger.json", {}) or {}
+        pos = led.get("open")
+        if buy:
+            if not cfg.get("enabled"):
+                deny.append("gap desk is disabled")
+            if not (cfg.get("boardApproval") or {}).get("approvalId"):
+                deny.append("no recorded board approval for the live gap desk")
+            if sym not in (cfg.get("symbols") or []):
+                deny.append(f"{sym} is not on the gap desk's list")
+            if pos or HARD["gap.maxOpen"] < 1:
+                deny.append("a gap position is already open (one at a time)")
+            pct = min(float(r.get("positionPctOfAccount", 25)), HARD["gap.maxPctOfAccount"])
+            if usd > av * pct / 100 + 0.01:
+                deny.append(f"${usd:.2f} is above {pct}% of the account")
+            if bp - usd < float(r.get("minBuyingPowerAfterUsd", 1)) - 0.01:
+                deny.append("would leave too little buying power")
+        else:
+            qty = float(o.get("quantity") or 0)
+            if not pos or (pos.get("symbol") or "").upper() != sym:
+                deny.append(f"the gap ledger holds no {sym}: the bot only sells what it bought")
+            elif not math.isfinite(qty) or qty <= 0 or qty > float(pos.get("qty", 0)) * 1.001 + 1e-6:
+                deny.append("sell quantity must be positive and no more than the gap desk bought")
     elif desk == "crypto":
         ccfg = L("claudebot/config.json", {}) or {}
         t = ccfg.get("trend") or {}
