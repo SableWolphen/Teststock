@@ -45,6 +45,13 @@ The governor reads the configs and ledgers itself and has hard ceilings of its o
 never skip it, never retry a denied order with different numbers to get around it. Cancelling the
 bot's own resting orders does not need it.
 
+**Loss limits (board 2026-12-11):** the governor also blocks every new buy (all desks, park included) once
+the account is 5% below its value at the day's first governor check, and for 5 days after the account
+falls 15% below its high. Sells, stops and exits are never blocked. Always pass the live `accountValue`
+from `get_portfolio`: the governor records the day's start and the high in
+`docs/data/claudebot-risk-state.json`, which the commit step below includes. A loss-limit DENY is normal:
+log it and carry on with exits; do not sell the park to fund a buy (the dip planner already skips it).
+
 **Market calendar (2026-11-26):** holidays and early closes live only in `claudebot/mktcal.py`. Every
 hour window below ends at that day's close (12:00 CT on early-close days: e.g. 8:40-14:59 becomes 8:40-11:59).
 When the market is closed the gate stays fresh until the next open, so closed-day runs stop at the gate.
@@ -102,7 +109,7 @@ returns `none`/`wait`. Never place a buy when the ledger already has an open pos
 ```
 python3 claudebot/bot.py snapshot /tmp/facts.json
 # (run Parts B, E, C, C3, C2 and D below first, then:)
-git add docs/data/claudebot-ledger.json docs/data/claudebot-options-ledger.json docs/data/claudebot-paper-ledger.json docs/data/claudebot-audit.json docs/data/claudebot-dip-ledger.json docs/data/claudebot-daytrade-paper.json docs/data/claudebot-optbuy-ledger.json claudebot/options_config.json
+git add docs/data/claudebot-ledger.json docs/data/claudebot-options-ledger.json docs/data/claudebot-paper-ledger.json docs/data/claudebot-audit.json docs/data/claudebot-dip-ledger.json docs/data/claudebot-risk-state.json docs/data/claudebot-daytrade-paper.json docs/data/claudebot-optbuy-ledger.json claudebot/options_config.json
 git commit -m "ClaudeBot run <UTC time>: <what happened>"
 git pull --rebase -X theirs origin main && git push origin HEAD:main
 ```
