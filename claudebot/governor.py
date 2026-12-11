@@ -73,6 +73,9 @@ def check(o, root_loader=load):
         deny.append(f"{sym} is the board's own holding: the bot never sells it")
     buy = side == "buy"
     if buy:
+        # Legacy desks must not bypass the canonical live deployment lock.
+        # Keep existing sell checks intact for risk-reducing exits.
+        deny.append("Live admission locked: research only; no new exposure")
         if quote_age > HARD["maxQuoteAgeSec"]:
             deny.append(f"quote is stale (> {HARD['maxQuoteAgeSec']}s): no new buys on old data")
         if av < HARD["accountFloorUsd"]:
