@@ -64,7 +64,7 @@ db.options_open = lambda: True
 a = act({**F, "skip": ["SPY"]}); assert a["do"] != "buy" or a["symbol"] != "SPY", a
 # small account (board 2026-11-19 "always be trading"): $5 minimum, 25% of the account, so ~$23 free cash still buys
 cfg["risk"].update(positionUsd=5, positionPctOfAccount=25, deployAllCash=True)
-a = act({**F, "accountValue": 81.1, "buyingPower": 22.71}); assert a["do"] == "buy" and a["dollarAmount"] == "20.27", a
+a = act({**F, "accountValue": 81.1, "buyingPower": 22.71}); assert a["do"] == "buy" and a["dollarAmount"] == "20.26", a
 assert act({**F, "accountValue": 81.1, "buyingPower": 4})["do"] == "none"
 # park the idle cash in VOO (board 2026-11-20 "make as much money as possible by holding")
 cfg["risk"]["park"]["enabled"] = True
@@ -95,3 +95,11 @@ with tempfile.TemporaryDirectory() as _d:
     assert db.main(["trim", "--symbol", "DIA", "--price", "510", "--qty", "0.05", "--account-value", "110", "--reason", "x"]) == 2   # cannot trim the whole position
     db.LEDGER = _orig
 print("trim ok")
+
+# 2026-12-12: sizing never rounds past the governor's hard 25% ceiling (Dec 9 and Dec 11 buys were denied for 1 cent)
+import governor as _gv
+for _av in (67.07, 65.63, 66.02, 81.1, 117.33):
+    _a = act({**F, "accountValue": _av, "buyingPower": 200})
+    if _a["do"] == "buy":
+        _u = float(_a["dollarAmount"])
+        assert _u <= _av * _gv.HARD["dip.maxPctOfAccount"] / 100, (_av, _u)

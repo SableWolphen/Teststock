@@ -208,8 +208,14 @@ def _plan(facts, cfg, led):
     # Keep the original $25 minimum and 20% position sizing policy; excess
     # buying power remains cash if too few qualifying symbols are available.
     account_value = float(facts.get("accountValue", 0))
-    approved_cap = min(5000.0, max(float(r["positionUsd"]), account_value * min(float(r.get("positionPctOfAccount", 0)), 25) / 100))
-    size = round(min(size, approved_cap, bp - reserve), 2)
+    pct = min(float(r.get("positionPctOfAccount", 0)), 25)
+    pct_cap = account_value * pct / 100
+    if pct >= 25:
+        pct_cap -= 0.01   # 2026-12-12: a cent under the governor's hard 25% line, so a cent of account drift can't push it over
+    approved_cap = min(5000.0, max(float(r["positionUsd"]), pct_cap))
+    # Round DOWN to the cent: rounding 25% of $67.07 ($16.7675) up to $16.77 put the buy over the governor's
+    # hard 25% ceiling, and the governor denied 7 dip buys on Dec 9 and Dec 11 2026 for that reason alone.
+    size = __import__("math").floor(min(size, approved_cap, bp - reserve) * 100 + 1e-9) / 100
     if not all(__import__("math").isfinite(v) for v in (account_value, bp, size, approved_cap)):
         return none("invalid account values or proposed size")
     if size < float(r["positionUsd"]):
