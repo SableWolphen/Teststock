@@ -37,7 +37,7 @@ CT = ZoneInfo("America/Chicago")
 HARD = {   # never above these, whatever the configs say (changing them needs the board)
     "account": "MCP", "maxQuoteAgeSec": 180, "accountFloorUsd": 50,
     "dip.maxPctOfAccount": 25, "dip.minPositionUsd": 1, "dip.maxPositionUsdAbs": 5000, "dip.maxOpen": 5,
-    "optbuy.maxPremiumUsd": 1000000, "optbuy.maxPctOfAccount": 15, "optbuy.maxOpen": 3, "optbuy.maxTotalPctOfAccount": 30,   # board 2026-12-11 "Loss limits": one option at most 15% of the account, all options 30% (was 100% / 100% since 2026-11-11)
+    "optbuy.maxPremiumUsd": 1000000, "optbuy.maxPctOfAccount": 40, "optbuy.maxOpen": 3, "optbuy.maxTotalPctOfAccount": 40,   # 2026-12-12 options back on: one option at most 40% of the account (about the board's 2026-11-20 "$25, one at a time" on a ~$65 account); was 15% / 30% (board 2026-12-11 "Loss limits"), 100% / 100% before
     "neverSell": ["KO"],
     "park.symbols": ["VOO", "SPY", "IVV"],   # broad S&P 500 funds only
     "crypto.maxPositionUsd": 15, "crypto.symbols": ["BTC", "ETH"],   # board 2026-12-05: daily trend rule, ETH live

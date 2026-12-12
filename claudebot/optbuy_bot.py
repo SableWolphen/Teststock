@@ -51,6 +51,8 @@ dipb = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(dipb)
 load, save, ts, iso, rsi2, sma, tdays = dipb.load, dipb.save, dipb.ts, dipb.iso, dipb.rsi2, dipb.sma, dipb.trading_days_between
 _gk = importlib.util.spec_from_file_location("gatekeeper_for_optbuy", os.path.join(HERE, "gatekeeper.py"))
 gk = importlib.util.module_from_spec(_gk); _gk.loader.exec_module(gk)
+_gv = importlib.util.spec_from_file_location("governor_for_optbuy", os.path.join(HERE, "governor.py"))
+gov = importlib.util.module_from_spec(_gv); _gv.loader.exec_module(gov)
 
 
 def tick_up(p):
@@ -156,8 +158,10 @@ def plan(f, cfg, led):
     if acct < r["pauseBelowAccountValueUsd"]:
         return none("account below the pause floor")
     open_usd = sum(p["entryPrice"] * 100 for p in held)
-    budget = min(r["maxPremiumUsd"], acct * r["maxPctOfAccount"] / 100, float(f.get("buyingPower", 0)) - r["minCashAfterUsd"],
-                 acct * r.get("maxTotalPctOfAccount", 100) / 100 - open_usd)
+    H = gov.HARD   # never propose what the governor would deny anyway (each denied buy wastes a run)
+    budget = min(r["maxPremiumUsd"], H["optbuy.maxPremiumUsd"], float(f.get("buyingPower", 0)) - r["minCashAfterUsd"],
+                 acct * min(r["maxPctOfAccount"], H["optbuy.maxPctOfAccount"]) / 100,
+                 acct * min(r.get("maxTotalPctOfAccount", 100), H["optbuy.maxTotalPctOfAccount"]) / 100 - open_usd)
     held_syms = {p["symbol"] for p in held}
     if budget < 5:
         return none("not enough free cash for an option")
@@ -219,7 +223,7 @@ def plan(f, cfg, led):
             sigs.append((sym, "index", "etf"))
     if not sigs:
         return none("no dip signal: " + ", ".join(looked))
-    skipped = []
+    skipped, best = [], []
     for sig, rule, kind in sigs[: cfg["scan"].get("maxSignalsPerRun", 6)]:
         rc = live[rule]
         qc = rc.get("quality")
@@ -274,13 +278,22 @@ def plan(f, cfg, led):
         if not fit:
             skipped.append(f"{sig} no {exp} call fits" + (f" ({wide} had quotes too wide to keep the tested edge)" if wide else "")); continue
         _, strike, k, lim, fc = min(fit, key=lambda t: (t[0], t[1]))      # closest to the price
+        kb, ka = float(k["bid"]), float(k["ask"])
+        best.append((round(fc / (lim * 100), 3), -(ka - kb) / ((ka + kb) / 2), -abs(strike - px) / px, sig, rule, rc, px, strike, k, lim, fc))
+    if best:
+        # 2026-12-12 "pick the best ones": compare every signal's contract and buy the one expected to keep the
+        # most per dollar after crossing its buy/sell gap, then the tightest quote (wide gaps are what sank the
+        # paper trades), then the strike closest to the price; not simply the first signal that fits.
+        _, _, _, sig, rule, rc, px, strike, k, lim, fc = max(best, key=lambda t: t[:3])
         dl = abs(float(k.get("delta") or 0))
+        others = [f"{t[3]} {100 * t[0]:.1f}%" for t in best if t[3] != sig]
         return {"actions": [{"do": "buy", "symbol": sig, "id": k["id"], "strike": strike, "expiration": exp, "limitPrice": f"{lim:.2f}",
                              "maxPrice": f"{min(float(k['ask']), budget / 100):.2f}", "quantity": "1", "delta": round(dl, 3),
                              "rule": rule, "underlyingPx": round(px, 4), "bid": float(k["bid"]), "ask": float(k["ask"]),
                              "forecastUsd": fc, "holdMinutes": rc.get("holdMinutes", 1170), "strategyId": f"optbuy:{rule}",
                              "label": f"{sig} {exp[5:]} {strike:g}C",
-                             "why": f"{sig} dip signal ({rc.get('name', rule)}); {strike:g} call {100 * (strike / px - 1):+.1f}% from the price for ${lim * 100:.0f}"}]}
+                             "why": f"{sig} dip signal ({rc.get('name', rule)}); {strike:g} call {100 * (strike / px - 1):+.1f}% from the price for ${lim * 100:.0f}"
+                                    + (f"; best of {len(best)} (expected {100 * fc / (lim * 100):.1f}% vs " + ", ".join(others) + ")" if others else "")}]}
     return none(f"dip signals but nothing fits (budget ${budget:.0f}, tight quotes): " + "; ".join(skipped))
 
 

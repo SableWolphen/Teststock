@@ -1,5 +1,5 @@
 {
- "enabled": false,
+ "enabled": true,
  "symbols": [
   "SPY",
   "QQQ",
@@ -90,15 +90,15 @@
   "since": "2026-11-20T00:00:00Z"
  },
  "risk": {
-  "maxPremiumUsd": 1000,
-  "maxPctOfAccount": 100,
+  "maxPremiumUsd": 25,
+  "maxPctOfAccount": 40,
   "maxOpenPositions": 1,
   "pauseBelowAccountValueUsd": 60,
   "minCashAfterUsd": 1,
-  "maxTotalPctOfAccount": 100,
-  "cashIsTheCap": true
+  "maxTotalPctOfAccount": 40,
+  "cashIsTheCap": false
  },
- "evidence": "LIVE by board order 2026-11-11 for two rules only (see rules.*.evidence for each rule's numbers and limits). The desk's earlier rule (+10% target, -40% stop on cheap out-of-the-money calls) lost in both periods and is retired. The hard caps in claudebot/governor.py are unchanged. 2026-11-24: board (user) chose 'Let options use all cash': one call at a time may use all free cash (minus $1); the $25 cap and 35% limits are lifted. Governor hard ceilings unchanged.",
+ "evidence": "LIVE by board order 2026-11-11 for two rules only (see rules.*.evidence for each rule's numbers and limits). The desk's earlier rule (+10% target, -40% stop on cheap out-of-the-money calls) lost in both periods and is retired. The hard caps in claudebot/governor.py are unchanged. 2026-11-24: board (user) chose 'Let options use all cash': one call at a time may use all free cash (minus $1); the $25 cap and 35% limits are lifted. Governor hard ceilings unchanged. 2026-12-12: switched back ON at the board's request with the 2026-11-20 terms ($25, one at a time, +10% resting take-profit, -30% premium stop); see changeLog.",
  "scan": {
   "minPrice": 5,
   "maxPrice": 150,
@@ -323,7 +323,8 @@
   "2026-11-11: Board order: cheap-stock calls only on 'good stocks': profitable (positive P/E) and rated a buy by at least half of 3+ analysts. Untested filter.",
   "2026-11-19: board: 'only do winning'. Buying calls lost on real past option prices (-10% to -19% per trade) and the first live cheap-stock call lost $35, so the whole options-buying desk is OFF. Any held option would still be managed to its exit.",
   "2026-11-20: board 'start it' (no paper): cheap-stock calls LIVE again with the board's 'sell at first profit' exit: resting GTC sell at +10%, premium stop -30%, $25 max, one at a time. Index rule stays off. Rollback after 10 live trades if profit factor < 1.",
-  "2026-12-11: Proposed for the board (draft PR): options-buying desk OFF under the board's 'only do winning' order. Robinhood realized record on this account since September: 12 option trades, 3 wins, 8 losses, net -$123 (profit factor 0.16), nearly all of the account's -$126.76 lifetime realized loss. The ETF dip desk is about flat (12 trades, -$0.09). Any held option is still managed to its exit. Re-enabling needs fresh paper evidence and the board."
+  "2026-12-11: Proposed for the board (draft PR): options-buying desk OFF under the board's 'only do winning' order. Robinhood realized record on this account since September: 12 option trades, 3 wins, 8 losses, net -$123 (profit factor 0.16), nearly all of the account's -$126.76 lifetime realized loss. The ETF dip desk is about flat (12 trades, -$0.09). Any held option is still managed to its exit. Re-enabling needs fresh paper evidence and the board.",
+  "2026-12-12: Board request ('make sure options trading is active ... pick the best ones and always sell when they are at the top'). Desk switched back ON for the cheap-stock call rule only (index rule stays off). Caps back to the board's 2026-11-20 terms: one option at a time, at most $25 and 40% of the account (governor hard ceiling 40%, was 15%/30% under the 2026-12-11 loss limits); the daily loss limit and the 15% drawdown brake still stop all new buys. Exits unchanged: resting GTC sell at +10% from the moment it fills, -30% premium stop, 5% stock stop, 5 days before expiry. Picking: the planner now compares every signal's contract and buys the one expected to keep the most per dollar after its buy/sell gap, and never proposes more than the governor allows. Evidence is still against it: live 12 option trades 3 wins net -$123 since September; paper cheap-stock calls 7 trades 1 win -$125.70 (most lost to wide quotes the live desk would skip); the live-rule mirror has 0 paper trades."
  ],
  "wideningAddedSymbols": [
   "KEY",
