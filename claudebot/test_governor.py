@@ -49,7 +49,7 @@ assert chk(desk="optbuy", side="buy", symbol="SPY", usd=40, gatekeeper=GK, accou
 assert chk(desk="optbuy", side="buy", symbol="SPY", usd=40, gatekeeper={"pass": True, "live": False}, accountValue=400)["allow"] is False   # paper verdict
 assert chk(desk="optbuy", side="buy", symbol="SPY", usd=60, gatekeeper=GK, accountValue=400)["allow"] is False   # $60 is more than the free cash ($92 - $1 is fine, but the config cap applies here)
 DATA["claudebot/optbuy_config.json"]["risk"]["maxPremiumUsd"] = 500                        # loosened config...
-assert chk(desk="optbuy", side="buy", symbol="SPY", usd=70, gatekeeper=GK, accountValue=400)["allow"] is False   # ...governor still says no (hard 15% of $400 = $60)
+assert chk(desk="optbuy", side="buy", symbol="SPY", usd=170, gatekeeper=GK, accountValue=400)["allow"] is False   # ...governor still says no (hard 40% of $400 = $160)
 # board 2026-11-11: up to 3 options at once, never two on one stock, all together under 65% of the account
 DATA["claudebot/optbuy_config.json"]["risk"].update({"maxPremiumUsd": 25, "maxPctOfAccount": 22, "maxOpenPositions": 3, "maxTotalPctOfAccount": 65})
 _op = lambda s_, px: {"symbol": s_, "id": s_, "entryPrice": px}
@@ -62,7 +62,7 @@ DATA["claudebot/optbuy_config.json"]["risk"]["maxOpenPositions"] = 9
 assert chk(desk="optbuy", side="buy", symbol="SPY", usd=10, gatekeeper=GK, accountValue=400)["allow"] is False        # hard limit of 3 holds even if the config says 9
 DATA["docs/data/claudebot-optbuy-ledger.json"] = {"positions": [_op("F", 0.25), _op("T", 0.25)]}
 DATA["claudebot/optbuy_config.json"]["risk"]["maxOpenPositions"] = 3
-assert chk(desk="optbuy", side="buy", symbol="SPY", usd=25, gatekeeper=GK, accountValue=100)["allow"] is False   # above 15% per option and 30% for all options of $100
+assert chk(desk="optbuy", side="buy", symbol="SPY", usd=25, gatekeeper=GK, accountValue=100)["allow"] is False   # $50 + $25 held is above 40% for all options of $100
 assert chk(desk="optbuy", side="sell", symbol="T", quantity="1")["allow"]                           # selling one the bot holds
 DATA["docs/data/claudebot-optbuy-ledger.json"] = {"open": None}
 assert chk(desk="spread", side="buy", symbol="SPY", usd=10)["allow"] is False
@@ -113,10 +113,10 @@ assert chk(desk="dip", side="buy", symbol="SPY", usd=25)["allow"] is False      
 # loss limits (board 2026-12-11 "Loss limits")
 from datetime import datetime as _dt
 _t = lambda s: _dt.fromisoformat(s.replace("Z", "+00:00"))
-assert g.HARD["optbuy.maxPctOfAccount"] == 15 and g.HARD["optbuy.maxTotalPctOfAccount"] == 30 and g.HARD["spread.maxLossPctOfAccount"] == 20
+assert g.HARD["optbuy.maxPctOfAccount"] == 40 and g.HARD["optbuy.maxTotalPctOfAccount"] == 40 and g.HARD["spread.maxLossPctOfAccount"] == 20   # 2026-12-12 options back on (was 15 / 30)
 DATA["claudebot/optbuy_config.json"]["risk"].update({"maxPremiumUsd": 1000, "maxPctOfAccount": 100, "maxTotalPctOfAccount": 100})
-assert chk(desk="optbuy", side="buy", symbol="SPY", usd=20, gatekeeper=GK, accountValue=100)["allow"] is False   # 20% of the account: over the 15% hard cap
-assert chk(desk="optbuy", side="buy", symbol="SPY", usd=15, gatekeeper=GK, accountValue=100)["allow"]
+assert chk(desk="optbuy", side="buy", symbol="SPY", usd=41, gatekeeper=GK, accountValue=100)["allow"] is False   # 41% of the account: over the 40% hard cap
+assert chk(desk="optbuy", side="buy", symbol="SPY", usd=40, gatekeeper=GK, accountValue=100)["allow"]
 DATA["docs/data/claudebot-dip-ledger.json"]["positions"] = [{"symbol": "XLK", "usd": 25, "entryPrice": 174.68}]
 s = g.update_state({}, 100.0, _t(NOW))
 assert s["dayStartValue"] == 100 and s["peakValue"] == 100 and not s.get("brakeUntil")
