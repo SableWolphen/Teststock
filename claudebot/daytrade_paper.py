@@ -117,7 +117,7 @@ def run(inp, led, now=None):
         S["trades"].sort(key=lambda t: (t["day"], t.get("entryT") or ""))   # backfilled days land in date order
         S["stats"] = stats(S["trades"])
     if not backfill:
-        led["days"] = (led.get("days", []) + [day])[-400:]
+        led["days"] = sorted(set(led.get("days", [])) | {day})[-400:]   # filled holes land in date order
     led["updatedAt"] = now.isoformat().replace("+00:00", "Z")
     led["leaderboard"] = sorted(({"id": k, "name": v["name"], **v["stats"]} for k, v in led["strategies"].items()), key=lambda r: -(r["pnlUsd"] or 0))
     bt = load(BT) or {}

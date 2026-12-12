@@ -57,3 +57,6 @@ assert old["days"].count("2026-11-04") == 1
 assert dp.run(copy.deepcopy(full), old)["status"] == "skip"                                        # once per strategy per day
 assert dp.missing_strategies(old, "2026-11-04") == []
 print("backfill scenarios pass")
+assert dpg.holes({"2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"}, ["2026-11-02", "2026-11-03", "2026-11-05"]) == ["2026-11-04"]
+assert dpg.holes({"2026-11-04"}, []) == [] and dpg.holes({"2026-12-11"}, ["2026-11-02", "2026-12-10"]) == []
+print("hole-filling scenarios pass")
