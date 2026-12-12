@@ -41,3 +41,19 @@ inp = dpg.day_input("2026-12-08", daily, lambda s, d: five)
 assert inp["symbols"]["SPY"]["prevClose"] == 100.0 and len(inp["symbols"]["SPY"]["bars"]) == 1    # prior day's close, not the same day's
 assert dpg.day_input("2026-12-07", daily, lambda s, d: five)["symbols"] == {}                       # no earlier close in the window
 print("day-trade paper backfill scenarios pass")
+
+# 2026-12-12 backfill: a strategy added after a day was recorded replays that day once; the others are untouched.
+old = copy.deepcopy(led)
+old["strategies"].pop("gaplive")
+for S in old["strategies"].values():
+    S.pop("days", None)                                                                            # ledgers written before per-strategy days
+before = {k: len(v["trades"]) for k, v in old["strategies"].items()}
+assert dp.missing_strategies(old, "2026-11-04") == ["gaplive"]
+out = dp.run(copy.deepcopy(full), old)
+assert out["status"] == "ok" and "backfill" in out["detail"], out
+assert {k: len(v["trades"]) for k, v in old["strategies"].items() if k != "gaplive"} == before   # no double counting
+assert "gaplive" in old["strategies"] and old["strategies"]["gaplive"]["days"] == ["2026-11-04"]
+assert old["days"].count("2026-11-04") == 1
+assert dp.run(copy.deepcopy(full), old)["status"] == "skip"                                        # once per strategy per day
+assert dp.missing_strategies(old, "2026-11-04") == []
+print("backfill scenarios pass")
