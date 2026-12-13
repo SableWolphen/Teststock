@@ -103,3 +103,20 @@ for _av in (67.07, 65.63, 66.02, 81.1, 117.33):
     if _a["do"] == "buy":
         _u = float(_a["dollarAmount"])
         assert _u <= _av * _gv.HARD["dip.maxPctOfAccount"] / 100, (_av, _u)
+
+# CEO 2026-12-13: an edge rule past its auto-rollback point (10+ live trades, PF < 1.0) proposes no new buy,
+# even before edge_promote.py switches it off after the close. Other rules and exits are unaffected.
+db.options_open = lambda: True
+_ec = copy.deepcopy(cfg); _ec["risk"]["park"] = {"enabled": False}; _ec["edges"] = {"double7": {"enabled": True, "k": 7, "maxHoldDays": 10, "symbols": ["DIA"]}}
+_EF = {**F, "symbols": {"SPY": {"price": up[-1] + 1, "closes": up, "heldQty": 0}, "QQQ": {"price": up[-1] + 1, "closes": up, "heldQty": 0},
+                        "DIA": {"price": dip[-1] - 2, "closes": dip, "heldQty": 0}}}
+def _eact(trades): return db.plan(copy.deepcopy(_EF), _ec, {"open": None, "trades": trades, "runs": []})["actions"][0]
+_t = lambda pnl, rule="double7": {"rule": rule, "pnlUsd": pnl, "symbol": "XLF", "enteredAt": "2026-11-20T15:00:00Z", "exitedAt": "2026-11-21T15:00:00Z"}
+_a = _eact([]); assert _a["do"] == "buy" and _a["symbol"] == "DIA" and _a["rule"] == "double7", _a          # edge buys normally
+_a = _eact([_t(-1)] * 9); assert _a["do"] == "buy", _a                                                    # 9 trades: too few to roll back
+_a = _eact([_t(-1)] * 6 + [_t(1)] * 4); assert _a["do"] == "none" and "double7 rolled back" in _a["reason"], _a   # 10 trades, PF 0.67
+_a = _eact([_t(-1)] * 5 + [_t(1.2)] * 5); assert _a["do"] == "buy", _a                                     # 10 trades, PF 1.2: still live
+_a = _eact([_t(-1, "down3")] * 12); assert _a["do"] == "buy", _a                                           # another rule's losses do not count
+_a = _eact([_t(0)] * 10); assert _a["do"] == "none", _a                                                     # 10 flat trades: PF 0, rolled back
+assert db.edge_rollback_due({"trades": [_t(-1)] * 10}, "double7") and not db.edge_rollback_due({}, "double7")
+print("edge rollback guard ok")

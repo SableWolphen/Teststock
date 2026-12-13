@@ -179,6 +179,32 @@ def run(now=None):
             "enabled edges without recorded approval: " + ", ".join(bad_edges) if bad_edges else
             "no unapproved new edges; paper results alone never authorize live changes")
     dps = dled.get("positions") if dled.get("positions") is not None else ([dled["open"]] if dled.get("open") else [])
+    # CEO 2026-12-13: live edge rules (Double 7s, 3 down days) switch off after 10+ live trades at PF < 1.0
+    # (edge_promote.py after the close; dip_bot's planner blocks buys at once). Replayed trade by trade: after
+    # the first point where the rule crossed that line, no new buy under it may appear. An edge still marked on
+    # after crossing is a warning until edge_promote's evening run switches it off.
+    def _epf(xs):
+        w = sum(x for x in xs if x > 0); lo = -sum(x for x in xs if x <= 0)
+        return w / lo if lo > 0 else (99.0 if w > 0 else 0.0)
+    e_bad, e_due, e_det = [], [], []
+    for k, er in (dcfg.get("edges") or {}).items():
+        etr = [t for t in dled.get("trades") or [] if t.get("rule") == k]
+        pn = [float(t.get("pnlUsd") or 0) for t in etr]
+        fired = next((j for j in range(10, len(etr) + 1) if _epf(pn[:j]) < 1.0), None)
+        if not fired:
+            e_det.append(f"{er.get('name', k)}: {len(etr)} live trades" + (f", PF {_epf(pn):.2f}" if etr else ""))
+            continue
+        cut = max(t.get("exitedAt") or "" for t in etr[:fired])
+        late = [t for t in etr[fired:] + [p_ for p_ in dps if p_.get("rule") == k] if (t.get("enteredAt") or "") > cut]
+        if late:
+            e_bad.append(f"{er.get('name', k)}: {len(late)} buys after its rollback at trade {fired}")
+        elif er.get("enabled"):
+            e_due.append(f"{er.get('name', k)}: rollback due (trade {fired}, PF {_epf(pn[:fired]):.2f}), planner blocks buys")
+        else:
+            e_det.append(f"{er.get('name', k)}: rolled back at trade {fired}, no buys since")
+    g.check("dip", "Edge auto-rollback respected", not e_bad, "; ".join(e_bad + e_due + e_det) or "no edge rules")
+    if e_due and not e_bad:
+        g.check("dip", "Rolled-back edge switched off", False, "; ".join(e_due), level="warn")
     syms_ = [p_.get("symbol") for p_ in dps]
     # Bought under the old "use all free cash" sizing, before the governor's 25% ceiling existed. Listed by
     # exact symbol + entry time so it cannot cover any other or any later position. Remove once it is sold.

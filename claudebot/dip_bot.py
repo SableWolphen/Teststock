@@ -94,6 +94,22 @@ def trading_days_between(a: date, b: date):
     return mktcal.trading_days_between(a, b)
 
 
+EDGE_RB_TRADES, EDGE_RB_MIN_PF = 10, 1.0   # same numbers as edge_promote.RB_TRADES and its PF < 1.0 test
+
+
+def edge_rollback_due(led, rule):
+    """CEO 2026-12-13. An edge rule (Double 7s, 3 down days) with 10+ closed live trades and profit factor
+    < 1.0 is switched off by edge_promote.py, but that only runs after the close. Until it does, the planner
+    proposes no new buy under that rule. Same P&L and PF test as edge_promote.run. Only ever blocks a buy;
+    exits of open positions are unaffected. Returns a reason string, or None."""
+    xs = [float(t.get("pnlUsd") or 0) for t in (led.get("trades") or []) if t.get("rule") == rule]
+    if len(xs) < EDGE_RB_TRADES:
+        return None
+    w = sum(x for x in xs if x > 0); lo = -sum(x for x in xs if x <= 0)
+    f = w / lo if lo > 0 else (99.0 if w > 0 else 0.0)
+    return f"{rule} rolled back: {len(xs)} live trades, PF {f:.2f} < {EDGE_RB_MIN_PF}" if f < EDGE_RB_MIN_PF else None
+
+
 def _plan(facts, cfg, led):
     now = ts(facts["now"]); local = now.astimezone(CT)
     e, x, r = cfg["entry"], cfg["exit"], cfg["risk"]
@@ -180,6 +196,9 @@ def _plan(facts, cfg, led):
     for rule, er in (cfg.get("edges") or {}).items():
         if not er.get("enabled"):
             continue                                       # switched on only by edge_promote.py once paper-proven
+        rb = edge_rollback_due(led, rule)
+        if rb:
+            looked.append(rb); continue                    # CEO 2026-12-13: no buy between the rollback point and edge_promote's evening run
         for sym in er.get("symbols", []):
             if sym in hit_rule or sym in skip or sym in {p["symbol"] for p in held}:
                 continue
