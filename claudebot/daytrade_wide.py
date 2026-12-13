@@ -12,7 +12,7 @@ Learning (no rule changes; suggestions only, the board approves anything live):
   - `promising`: strategy+stock pairs with 20+ paper trades and profit factor >= 1.3
 Places no orders and touches no account data. Writes docs/data/claudebot-daytrade-wide.json.
 
-  python claudebot/daytrade_wide.py            # fetch today + record (skips if already done)
+  python claudebot/daytrade_wide.py            # record every finished session not yet recorded (last 2 weeks)
   python claudebot/daytrade_wide.py 2026-11-02 # replay a past day
 """
 from __future__ import annotations
@@ -154,15 +154,50 @@ def main(argv=None):
                             "note": "PAPER ONLY market-wide lab: the day-trade strategies replayed on every watched stock with $25 pretend trades. Never trades real money.",
                             "positionUsd": POSITION_USD, "days": [], "strategies": {}, "pairs": {}, "runs": []}
     now = datetime.now(timezone.utc)
-    day = argv[0] if argv else (now - timedelta(hours=4)).date().isoformat()
-    if date.fromisoformat(day).weekday() >= 5:
-        print(json.dumps({"status": "skip", "detail": "weekend"})); return 0
-    out = record(fetch(day), led, now)
-    if out["status"] == "ok":
+    if argv:
+        days = [argv[0]]
+        if date.fromisoformat(argv[0]).weekday() >= 5:
+            print(json.dumps({"status": "skip", "detail": "weekend"})); return 0
+    else:
+        days = pending_days(led, now)
+        if not days:
+            print(json.dumps({"status": "skip", "detail": "no finished session left to record"})); return 0
+    outs, wrote = [], False
+    for day in days:
+        try:
+            out = record(fetch(day), led, now)
+        except Exception as e:  # noqa: BLE001 - one bad day must not lose the days already replayed in this run
+            if len(days) == 1:
+                raise
+            out = {"status": "error", "detail": f"{day}: {type(e).__name__}: {e}"[:300]}
+        outs.append(out); wrote = wrote or out["status"] == "ok"
+    if wrote:
         with open(OUT, "w") as f:
             json.dump(led, f, indent=1); f.write("\n")
-    print(json.dumps(out, indent=1))
+    print(json.dumps(outs[0] if len(outs) == 1 else outs, indent=1))
     return 0
+
+
+def pending_days(led, now, lookback_days=14, max_days=5):
+    """CEO 2026-12-13: finished sessions not yet recorded, oldest first.
+
+    GitHub starts this workflow's 21:25 UTC slot many hours late (07:00-12:30 UTC the next morning all week
+    of 2026-12-07). The old default, "today" by UTC date, then pointed at a session that had not opened yet,
+    so every run found no full day of bars and exited cleanly: the lab recorded nothing after 2026-12-04
+    while every run showed green. Now it replays each trading day in the last two weeks whose close (plus 15
+    minutes for late bars) has passed and that is not in `days` yet, up to `max_days` per run."""
+    sys.path.insert(0, HERE)
+    import mktcal
+    loc = now.astimezone(mktcal.CT)
+    done, out = set(led.get("days") or []), []
+    for back in range(lookback_days, -1, -1):
+        d = loc.date() - timedelta(days=back)
+        if not mktcal.is_trading_day(d) or d.isoformat() in done:
+            continue
+        if back == 0 and loc.hour * 60 + loc.minute < mktcal.close_minute(d) + 15:
+            continue                                   # today's session is not finished yet
+        out.append(d.isoformat())
+    return out[:max_days]
 
 
 if __name__ == "__main__":
