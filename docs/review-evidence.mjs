@@ -9,6 +9,10 @@ const positive = n => Number.isFinite(n) && n > 0;
 const sum = values => values.reduce((a, b) => a + b, 0);
 const cents = v => Math.round(v * 100);
 
+// Verified NYSE early close and present in the independent stock-intraday-forward
+// artifact. This is a documented example, not a holiday calendar or live input.
+const KNOWN_SHORT_SESSION = '2026-11-27';
+
 export function fileTime(value, now = Date.now()) {
   const at = timestamp(value);
   if (!Number.isFinite(at) || at > now) return null;
@@ -73,7 +77,15 @@ export function paperReplay(data, now = Date.now()) {
   if (!Array.isArray(board) || board.length !== rows.length || new Set(board.map(r => r?.id)).size !== rows.length ||
       !board.every(r => r && Object.hasOwn(data.strategies, r.id) &&
         r.name === data.strategies[r.id].name && r.trades === data.strategies[r.id].stats.trades)) return null;
-  return { time, rows, last: [...days].sort().at(-1) };
+  const dates = [...days].sort(), first = dates[0], last = dates.at(-1);
+  // We can verify data recorded for each model, not that each fund had valid bars.
+  const modelDates = Object.values(data.strategies).map(s => new Set(s.days));
+  const partialModelDays = dates.filter(d => modelDates.some(covered => !covered.has(d))).length;
+  return { time, rows, last, coverage: {
+    recordedDays: dates.length, partialModelDays,
+    knownMissingShortSession: first <= KNOWN_SHORT_SESSION && KNOWN_SHORT_SESSION <= last &&
+      !days.has(KNOWN_SHORT_SESSION),
+  } };
 }
 
 const dayDesk = 'Paper: day trading';

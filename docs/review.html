@@ -55,6 +55,9 @@ table.hm{border-collapse:collapse;width:100%;min-width:520px;font-size:13px}
 .check p{grid-column:1/-1;margin:0;font-size:13px;color:var(--warn)}
 .warn{color:var(--warn)}
 #summary{margin:6px 0;font-weight:600}
+#coverage{border-left:3px solid var(--warn);padding:5px 0 5px 10px;margin:12px 0}
+#coverage p{margin:0 0 4px}
+#coverage p:last-child{margin-bottom:0}
 summary{cursor:pointer;padding:12px 0;color:#bbc1fe}
 .hmwrap:focus-visible,summary:focus-visible{outline:2px solid var(--warn)}
 @media(max-width:660px){
@@ -81,9 +84,11 @@ summary{cursor:pointer;padding:12px 0;color:#bbc1fe}
     <div class="sub">Each trade uses a simulated $25. Trades can overlap, so these totals aren’t returns on one $25 account.</div>
     <div id="summary" role="status">Checking the replay…</div>
     <div class="note" id="replaytime"></div>
+    <aside id="coverage" class="sub" aria-label="Price data coverage" hidden></aside>
     <div class="checks" id="checks"></div>
     <details><summary>How the two checks work</summary>
       <div class="sub">The replay includes 0.03% in modeled costs on each side. The first check drops the entire best trading day at those costs. The second keeps every trade but recalculates from entry and exit prices at 0.20% each way. These are separate scenarios against a $0 no-trade baseline, not forecasts. A dash means there isn’t enough data.</div>
+      <p class="sub">To verify coverage, we’d need the market hours for each date, including early closes, plus a record of which funds had a prior close and usable five-minute prices through the planned exit. The published file doesn’t record those checks.</p>
     </details>
   </section>
 
@@ -100,7 +105,7 @@ summary{cursor:pointer;padding:12px 0;color:#bbc1fe}
   <p class="note">This page checks the published files every two minutes while visible. A newer file doesn’t necessarily mean a new trade.</p>
 </div>
 <script type="module">
-import { paperReplay, monthlyReview } from './review-evidence.mjs';
+import { paperReplay, monthlyReview } from './review-evidence.mjs?v=coverage1';
 const $ = s => document.querySelector(s);
 const dollars = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', signDisplay:'exceptZero'});
 const usd = v => Number.isFinite(v) ? dollars.format(v).replace('-', '−') : '—';
@@ -187,7 +192,7 @@ function checkCard(r, last) {
     ? `The gain disappears without ${r.bestDay}.`
     : r.totalUsd > 0 && r.stressed <= 0 ? 'Higher costs erase the gain.' : '';
   return `<article class="card check">
-    <header><h3>${esc(r.name)}</h3><small>${r.trades} trades · ${r.active} active days out of ${r.days}${r.last !== last ? " · through " + r.last : ""}</small></header>
+    <header><h3>${esc(r.name)}</h3><small>${r.trades} trades · ${r.active} of ${r.days} recorded days had trades${r.last !== last ? " · through " + r.last : ""}</small></header>
     ${metric('Paper result', r.totalUsd)}${metric('Without best day', r.withoutBest)}${metric('Higher costs', r.stressed)}
     ${warning ? '<p>' + warning + '</p>' : ''}
   </article>`;
@@ -202,6 +207,28 @@ function render(paper, review) {
     : !tested.length ? 'At least two trading days with entries are needed.'
     : `${held.length} of ${tested.length} models were profitable in both checks.`;
   $('#replaytime').textContent = paper ? `Last replay date: ${paper.last} · File: ${fileLabel(paper.time)}` : '';
+  const coverage = $('#coverage'), info = paper?.coverage;
+  coverage.hidden = !info;
+  coverage.replaceChildren();
+  if (info) {
+    const status = document.createElement('p'), title = document.createElement('strong');
+    title.textContent = 'Price coverage unverified. ';
+    status.append(title, `The replay lists ${info.recordedDays} dates but doesn’t say which funds had complete price data. Zero recorded trades could mean missing data.`);
+    coverage.append(status);
+    if (info.partialModelDays) {
+      const detail = document.createElement('p');
+      const n = info.partialModelDays;
+      detail.textContent = `At least one model is missing a replay record on ${n} of those dates.`;
+      coverage.append(detail);
+    }
+    if (info.knownMissingShortSession) {
+      const detail = document.createElement('p'), source = document.createElement('a');
+      source.href = 'https://www.nyse.com/trade/hours-calendars';
+      source.textContent = 'The shortened Nov. 27, 2026 session';
+      detail.append(source, ' is missing from this replay.');
+      coverage.append(detail);
+    }
+  }
   $('#checks').innerHTML = rows.map(r => checkCard(r, paper.last)).join('');
   $('#replaytime').classList.toggle('warn', !!paper?.time.old);
   $('#hmnote').textContent = !paper ? 'Day-trade rows hidden until the replay can be checked.'
