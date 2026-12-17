@@ -94,3 +94,30 @@ test('public review entry uses separate credential-free reads and no broker prof
   assert.match(html, /Ledger result · unverified/);
   assert.doesNotMatch(html, /Real profit|Every real trade|>REAL<|d\.note|method:\s*['"]POST/i);
 });
+
+test('report only date markers and never interpret missing or zero-trade days as full price coverage', () => {
+  const data = fixture();
+  data.strategies.x.days.pop(); // other models may have recorded it
+  const result = paperReplay(data, now);
+  assert.deepEqual(result.coverage, { recordedDays:4, partialModelDays:1, knownMissingShortSession:false });
+  assert.equal(result.rows[0].active, 2);
+  assert.equal(result.rows[0].days, 3);
+  assert.equal(result.rows[0].totalUsd, 0.705); // coverage context does not adjust scores
+  assert.equal(Object.hasOwn(result.coverage, 'completeDays'), false);
+});
+
+test('the verified short-session example appears only inside a range that actually omits it', () => {
+  const data = fixture();
+  const add = date => {
+    data.days.unshift(date);
+    data.strategies.x.days.unshift(date);
+  };
+  assert.equal(paperReplay(data, now).coverage.knownMissingShortSession, false);
+  add('2026-11-25');
+  assert.equal(paperReplay(data, now).coverage.knownMissingShortSession, true);
+  add('2026-11-27');
+  const result = paperReplay(data, now);
+  assert.equal(result.coverage.knownMissingShortSession, false);
+  assert.equal(result.rows[0].active, 2);
+  assert.equal(Object.hasOwn(result.coverage, 'completeDays'), false);
+});
