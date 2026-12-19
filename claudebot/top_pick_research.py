@@ -13,6 +13,9 @@ the market-wide lab's day-trade strategies (daytrade_paper.settings(): parameter
   top1     ONE trade a session: the first signal from the top-10 list ("only trades the top one")
   top1live the same, but only strategies the HOURLY executor can trade as simulated (top_pick.LIVE_STRATEGIES)
   spyHold  just holding SPY over the same sessions
+  tick_*   the same, also charging half a 1-cent spread per side (what cheap stocks really cost)
+  hb_*     traded the way ClaudeBot can: bought at an hourly run, exits held by Robinhood as an OCO
+  hbtick_* both
 
 Each trade is in and out the same day (flat by 15:40 ET), fills at the next bar's open, 0.03%/side costs
 (the "double cost" columns use 0.06%/side). "$100 test" = $100 compounding: top1 puts the whole $100 in its
@@ -94,6 +97,73 @@ def conv(b):
             "l": float(b["l"]), "c": float(b["c"]), "v": float(b.get("v") or 0)}
 
 
+# ClaudeBot's hourly runs (EXECUTOR.md, Chicago 8:44 9:44 10:14 11:14 12:14 1:14 2:14 2:44) as the ET 5-minute bar
+# each one trades into. The 2:44 CT run (15:45 ET bar) sells anything still open.
+RUNS = [(9, 45), (10, 45), (11, 15), (12, 15), (13, 15), (14, 15), (15, 15)]
+LAST_RUN = (15, 45)
+OCO_MIN_GAP = 0.0025     # Robinhood OCO legs must sit >= 0.25% from the market
+FAR_TP = 0.15            # OCO needs a take-profit leg; strategies without a target get a far one
+KNOWN_AT_OPEN = ("gap", "gaplive")   # their trigger is the opening price, known by the first run
+
+
+def _m(x):
+    return x[0] * 60 + x[1]
+
+
+def tick_cost(px):
+    """Half a 1-cent spread on each side, as a fraction: 0.33% round trip on a $3 stock, 0.02% on a $50 one."""
+    return 2 * 0.005 / px if px and px > 0 else 0.0
+
+
+def bracket(st, p, bars, pc, sig):
+    """The same signal traded the way ClaudeBot can: bought at the first hourly run that could see it, exits held
+    by Robinhood as an OCO (stop-market + take-profit limit) at the strategy's own levels re-anchored to the price
+    actually paid, anything left sold at the 2:44 CT run. None if an OCO can't be placed or nothing is left to gain."""
+    bars = [b for b in bars if 9 * 60 + 30 <= dtb.hm(b) < 16 * 60]
+    if len(bars) < 20:
+        return None
+    known = 9 * 60 + 35 if st in KNOWN_AT_OPEN else dtb.hm({"t": datetime.fromisoformat(sig["entryT"].replace("Z", "+00:00"))})
+    run = next((r for r in RUNS if _m(r) - 5 >= known), None)          # the run must see the closed trigger bar
+    if run is None:
+        return None
+    ei = next((i for i, b in enumerate(bars) if dtb.hm(b) >= _m(run)), None)
+    if ei is None or dtb.hm(bars[ei]) >= _m(LAST_RUN):
+        return None
+    px = bars[ei]["o"]
+    if st == "orb":
+        n = p["mins"] // 5
+        stop = min(b["l"] for b in bars[:n])
+        target = px + p["r"] * (px - stop) if p.get("r") else None
+    elif st in ("gap", "gaplive"):
+        stop, target = px * (1 - p["stop"] / 100), pc
+    elif st == "vwap":
+        pv = vol = 0.0
+        for b in bars[:ei]:
+            w = max(b["v"], 1.0); pv += (b["h"] + b["l"] + b["c"]) / 3 * w; vol += w
+        stop, target = px * (1 - p["k"] / 100), (pv / vol if vol else None)
+    elif st == "mom":
+        stop, target = px * (1 - 0.005), None
+    else:
+        return None
+    if stop >= px or (target is not None and target <= px * (1 + OCO_MIN_GAP)):
+        return None
+    stop = min(stop, px * (1 - OCO_MIN_GAP))
+    target = target if target is not None else px * (1 + FAR_TP)
+    out, reason = None, "time"
+    for j in range(ei, len(bars)):
+        b = bars[j]
+        if dtb.hm(b) >= _m(LAST_RUN):
+            out = b["o"]; break
+        if b["l"] <= stop:
+            out, reason = min(stop, b["o"]), "stop"; break
+        if j > ei and b["h"] >= target:
+            out, reason = max(target, b["o"]), "target"; break
+    if out is None:
+        out = bars[-1]["c"]
+    return {"entryT": bars[ei]["t"].astimezone(timezone.utc).isoformat().replace("+00:00", "Z"), "entry": px,
+            "ret": out / px * (1 - dtb.COST) / (1 + dtb.COST) - 1, "reason": reason}
+
+
 def collect(syms, start, end, cfg):
     """All signals, by session, plus SPY daily closes. Batch-by-batch and month-by-month to keep memory small."""
     d0 = (date.fromisoformat(start) - timedelta(days=12)).isoformat()
@@ -103,7 +173,7 @@ def collect(syms, start, end, cfg):
             closes[s] = {b["t"][:10]: b["c"] for b in bs}
     days = sorted(d for d in closes.get("SPY", {}) if start <= d <= end)
     prev_day = {d: p for p, d in zip([None] + days, days)}
-    sigs = defaultdict(list)
+    sigs, hsig = defaultdict(list), defaultdict(list)     # 5-minute signals, and the same traded hourly with OCO exits
     have = set()
     batches = [syms[i:i + 50] for i in range(0, len(syms), 50)]
     with ThreadPoolExecutor(max_workers=4) as pool:        # 4 requests in flight keeps well under Alpaca's 200/min
@@ -127,9 +197,16 @@ def collect(syms, start, end, cfg):
                             t = dtb.simulate(st, c["params"], dbars, pc)
                             if t:
                                 sigs[d].append({"day": d, "strategy": st, "symbol": s, "entryT": t["entryT"], "ret": t["ret"],
-                                                "reason": t["reason"]})
+                                                "reason": t["reason"], "entry": t["entry"]})
+                                h = bracket(st, c["params"], dbars, pc, t)
+                                if h:
+                                    hsig[d].append({"day": d, "strategy": st, "symbol": s, **h})
             print(f"{a}..{b}: {sum(len(sigs[d]) for d in sigs if a <= d <= b)} signals", flush=True)
-    return days, sigs, closes.get("SPY", {}), have
+    return days, sigs, closes.get("SPY", {}), have, hsig
+
+
+def with_tick_cost(sigs):
+    return {d: [dict(x, ret=x["ret"] - tick_cost(x.get("entry"))) for x in v] for d, v in sigs.items()}
 
 
 def replay(days, sigs):
@@ -183,8 +260,14 @@ def main():
     syms = tp.universe()
     cfg = dtp.settings()
     t0 = time.time()
-    days, sigs, spy, have = collect(syms, START, end, cfg)
+    days, sigs, spy, have, hsig = collect(syms, START, end, cfg)
     pol, picks, stats = replay(days, sigs)
+    # board 2026-12-19 follow-up: the same rankings, (a) charging a realistic penny spread, (b) traded the way ClaudeBot
+    # can (hourly run + Robinhood OCO exits), (c) both. Each world ranks on its own results, walk-forward.
+    for tag, ss in (("tick", with_tick_cost(sigs)), ("hb", hsig), ("hbtick", with_tick_cost(hsig))):
+        pp, _, _ = replay(days, ss)
+        for k in ("every", "top3", "top1"):
+            pol[f"{tag}_{k}"] = pp[k]
     ev = days[WARMUP:]
     half = len(ev) // 2
     res = {}
@@ -244,6 +327,14 @@ def main():
         verdict, text = "NAY", (f"Top-pick {how} on unseen 2025-26 data: $100 -> ${t1['hundredDollarEnd']:.2f} "
                                 f"(PF {t1['profitFactor']}{dbl}), vs ${spy_end:.2f} just holding SPY. Taking every trade: "
                                 f"${e['hundredDollarEnd']:.2f}. Paper desk only, nothing goes live.")
+    hb = res["hbtick_top1"]
+    hg = tp.gates(hb)
+    hb_beats = spy_end is not None and hb["hundredDollarEnd"] > spy_end
+    bracket_text = (f"Traded the way ClaudeBot can (bought at an hourly run, exits held by Robinhood as an OCO) and charged a "
+                    f"penny spread: $100 -> ${hb['hundredDollarEnd']:.2f} (PF {hb['profitFactor']}, {hb['trades']} trades; newer half PF "
+                    f"{hb['halves'][1]['profitFactor']}), vs ${spy_end:.2f} holding SPY. "
+                    + ("Passes the board gates on history: worth a forward paper desk." if hg["passed"] and hb_beats else
+                       f"Misses {', '.join(k for k, v in hg['checks'].items() if not v) or 'SPY'}: not good enough for real money."))
     out = {
         "schemaVersion": 1, "mode": "research", "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "question": "TikTok 'Opus trading system' (board 2026-12-19): scan every market, trade only the top one, run 24/7. Would it have made money?",
@@ -254,12 +345,17 @@ def main():
                      "strategies": {k: {"name": dtb.NAMES[k], "params": v["params"], "source": v["source"]} for k, v in cfg.items()}},
         "policies": res, "top1Gates": g, "top1BeatsSpy": beats_spy, "top1BeatsEvery": beats_every,
         "verdict": verdict, "verdictText": text,
+        "bracket": {"passed": hg["passed"] and hb_beats, "gates": hg["checks"], "beatsSpy": hb_beats, "text": bracket_text,
+                    "runsEt": [f"{h}:{m:02d}" for h, m in RUNS], "lastRunEt": f"{LAST_RUN[0]}:{LAST_RUN[1]:02d}",
+                    "ocoMinGapPct": OCO_MIN_GAP * 100, "farTakeProfitPct": FAR_TP * 100,
+                    "tickCost": "half of a 1-cent spread per side ($0.005/price)"},
         "mostPicked": sorted(({"pair": k, "picks": v["n"], "avgPct": round(v["retSum"] / v["n"], 3)} for k, v in picked.items()), key=lambda r: -r["picks"])[:12],
         "recentPicks": picks[-25:],
         "limitations": [
             "Today's liquid stocks were chosen for the list, so names that collapsed or delisted before now are missing (survivorship bias makes results look better, not worse).",
             "IEX bars are a slice of all trading; quiet names may miss bars, and real fills can be worse than the next bar's open.",
-            "Costs are 0.03% per side; small accounts with fractional shares often pay more in spread.",
+            "Costs are 0.03% per side; the tick_ and hbtick_ policies also charge half a 1-cent spread per side ($0.005/price).",
+            "hb_ policies: a Robinhood OCO needs whole shares, so a small account can only use them on stocks it can afford a share of.",
             "Backtests alone never promote a desk: forward paper or real fills are required (AGENTS.md).",
         ],
         "runtimeSec": round(time.time() - t0),
@@ -267,10 +363,11 @@ def main():
     with open(OUT, "w") as f:
         json.dump(out, f, indent=1); f.write("\n")
     print(json.dumps({k: out[k] for k in ("verdict", "verdictText", "period", "universe")}, indent=1))
-    for k in ("every", "ranked", "top3", "top1", "top1live"):
+    for k in ("every", "ranked", "top3", "top1", "top1live", "tick_every", "tick_top1", "hb_every", "hb_top1", "hbtick_every", "hbtick_top3", "hbtick_top1"):
         r = res[k]
         print(f"{k:7s} trades {r['trades']:6d}  PF {r['profitFactor']}  avg {r['avgTradePct']}%  $100->{r['hundredDollarEnd']}  boot {r['bootstrapLowPct']}")
     print("spy hold $100->", spy_end)
+    print(bracket_text)
     return 0
 
 

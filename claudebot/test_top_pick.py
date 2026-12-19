@@ -122,3 +122,35 @@ for f in ("top_pick.py", "top_pick_research.py"):
     for bad in ("place_", "review_equity", "review_option", "governor.py check", "mcp__"):
         assert bad not in src, (f, bad)
 print("top-pick ok")
+
+# --- hourly run + Robinhood OCO exits (board 2026-12-19 follow-up) and the penny-spread cost
+assert abs(tpr.tick_cost(5.0) - 0.002) < 1e-12 and tpr.tick_cost(None) == 0 and tpr.tick_cost(50) < tpr.tick_cost(5)
+
+
+def day_bars(path, start=datetime(2026, 1, 15, 14, 30, tzinfo=timezone.utc)):
+    """path: list of (o, h, l, c), one per 5-minute bar from 9:30 ET (Jan: ET = UTC-5)."""
+    return [{"t": start + timedelta(minutes=5 * i), "o": o, "h": h, "l": l, "c": c, "v": 1000.0} for i, (o, h, l, c) in enumerate(path)]
+
+
+flat = [(10.0, 10.02, 9.98, 10.0)] * 78
+gp = {"gap": 1.0, "stop": 1.0}
+# gap-down: opens 9.70 vs 10.00 close; bought at the 9:45 bar (the 8:44 CT run), fills back to 10.00 by 11:00
+g = [(9.70, 9.72, 9.68, 9.70)] * 15 + [(9.90, 10.05, 9.89, 10.0)] + [(10.0, 10.02, 9.98, 10.0)] * 62
+h = tpr.bracket("gaplive", gp, day_bars(g), 10.0, {"entryT": "2026-01-15T14:45:00Z"})
+assert h["entryT"] == "2026-01-15T14:45:00Z" and h["entry"] == 9.70 and h["reason"] == "target", h
+assert abs(h["ret"] - (10.0 / 9.70 * (1 - tpr.dtb.COST) / (1 + tpr.dtb.COST) - 1)) < 1e-12
+# nothing left to gain (already within 0.25% of yesterday's close at the run): no trade
+g2 = [(9.70, 9.72, 9.68, 9.70)] * 3 + [(9.99, 9.99, 9.99, 9.99)] * 75
+assert tpr.bracket("gap", gp, day_bars(g2), 10.0, {"entryT": "2026-01-15T14:35:00Z"}) is None
+# stop: broker stop-market fills at the stop, or at the open if it gaps through
+g3 = [(9.70, 9.72, 9.68, 9.70)] * 3 + [(9.70, 9.70, 9.70, 9.70)] * 12 + [(9.70, 9.71, 9.40, 9.45)] + [(9.45, 9.46, 9.44, 9.45)] * 62
+h3 = tpr.bracket("gap", gp, day_bars(g3), 10.0, {"entryT": "2026-01-15T14:35:00Z"})
+assert h3["reason"] == "stop" and h3["entry"] == 9.70 and abs(h3["ret"] - (9.70 * 0.99 / 9.70 * (1 - tpr.dtb.COST) / (1 + tpr.dtb.COST) - 1)) < 1e-12, h3
+# ORB that breaks out at 10:00 ET: first run that can see it is the 10:45 bar (9:44 CT run); no target -> sold at the 2:44 CT run
+o = [(10.0, 10.1, 9.9, 10.0)] * 6 + [(10.0, 10.2, 10.0, 10.15)] + [(10.15 + 0.01 * i, 10.2 + 0.01 * i, 10.1 + 0.01 * i, 10.16 + 0.01 * i) for i in range(71)]
+ho = tpr.bracket("orb", {"mins": 15, "r": None}, day_bars(o), 10.0, {"entryT": "2026-01-15T15:05:00Z"})
+assert ho["entryT"] == "2026-01-15T15:45:00Z" and ho["reason"] == "time", ho
+assert ho["entry"] == o[15][0]                       # the 10:45 ET bar's open
+# a signal after the last daytime run is never traded
+assert tpr.bracket("orb", {"mins": 15, "r": None}, day_bars(o), 10.0, {"entryT": "2026-01-15T20:15:00Z"}) is None
+print("bracket ok")

@@ -388,13 +388,14 @@ canvas.spark{width:100%;height:46px;display:block;margin-top:6px}
     // history test
     const h = R.history;
     if (h && h.hundred) {
-      const rows = [['Top pick', h.hundred.top1], ['Top pick, hourly', h.hundred.top1live], ['Top 3', h.hundred.top3], ['Every trade', h.hundred.every], ['Hold SPY', h.hundred.spyHold]].filter(r => r[1] != null);
+      const rows = [['Top pick', h.hundred.top1], ['Top pick, hourly', h.hundred.top1live], ['Hourly + RH exits', h.hundred.hbtick_top1], ['Top 3', h.hundred.top3], ['Every trade', h.hundred.every], ['Hold SPY', h.hundred.spyHold]].filter(r => r[1] != null);
       const span = Math.max(5, ...rows.map(r => Math.abs(r[1] - 100)));
       const vc = String(h.verdict).startsWith('PROMISING') ? 'mid' : h.verdict === 'MIXED' ? 'mid' : '';
       $('hist').innerHTML = `<div class="muted mono" style="font-size:11.5px;margin-bottom:8px">$100 → after ${h.period?.evalSessions ?? '—'} sessions (${esc(h.period?.evalStart)} to ${esc(h.period?.end)}), ${h.universe?.withData ?? '—'} stocks</div>
         <div class="bars">${rows.map(([l, v]) => { const d = v - 100, w = Math.abs(d) / span * 50;
           return `<div class="bar"><span>${l}</span><span class="tr"><i style="${d >= 0 ? 'left:50%' : 'right:50%'};width:${w}%;background:${d >= 0 ? 'var(--up)' : 'var(--down)'}"></i></span><span class="v ${cls(d)}">${money(v)}</span></div>`; }).join('')}</div>
         <div class="verdict"><span class="vchip ${vc}">${esc(h.verdict)}</span>${esc(h.text)}</div>
+        ${h.bracket ? `<p class="p"><b>${h.bracket.passed ? 'Ready for paper:' : 'Not ready:'}</b> ${esc(h.bracket.text)}</p>` : ''}
         <p class="p">Top pick: ${h.top1?.trades ?? '—'} trades, ${h.top1?.winRatePct ?? '—'}% wins, PF ${h.top1?.profitFactor ?? '—'}. Every trade: ${(h.every?.trades ?? 0).toLocaleString()} trades (${h.every?.tradesPerSession ?? '—'} a session), PF ${h.every?.profitFactor ?? '—'}.</p>`;
     }
 
