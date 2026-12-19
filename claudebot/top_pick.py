@@ -26,6 +26,10 @@ MIN_PF = 1.3      # ... and at least this profit factor on them
 SHRINK = 10       # score = avg return x n / (n + SHRINK): a pair with few trades can't top the list on luck alone
 LOOKBACK = 60     # research: sessions of history a rank uses
 
+# Strategies the HOURLY executor can trade the way they are simulated. The others need 5-minute entries, stops and
+# targets (EXECUTOR.md: one run an hour; stops for fractional shares are only checked at those runs).
+LIVE_STRATEGIES = ("gaplive",)
+
 # Board gates for real money (CEO.md standing order 2026-11-06). Paper results only; promote.py decides.
 GATES = {"minTrades": 30, "minSessions": 20, "minProfitFactor": 1.3}
 

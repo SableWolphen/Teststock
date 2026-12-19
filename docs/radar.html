@@ -65,7 +65,7 @@ canvas.spark{width:100%;height:46px;display:block;margin-top:6px}
 .tile b{display:block;font-family:var(--mono);font-size:17px;margin-top:3px}
 .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
 .bars{display:grid;gap:9px;margin-top:4px}
-.bar{display:grid;grid-template-columns:96px minmax(0,1fr) 64px;align-items:center;gap:8px;font-family:var(--mono);font-size:12px}
+.bar{display:grid;grid-template-columns:116px minmax(0,1fr) 64px;align-items:center;gap:8px;font-family:var(--mono);font-size:12px}
 .bar .tr{height:10px;background:var(--panel2);border-radius:6px;position:relative;overflow:hidden}
 .bar .tr i{position:absolute;top:0;bottom:0;border-radius:6px}
 .bar .tr::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--faint)}
@@ -101,7 +101,7 @@ canvas.spark{width:100%;height:46px;display:block;margin-top:6px}
   #ovR{display:none}
   .tiles b{font-size:15px}
   .bal{font-size:30px}
-  .bar{grid-template-columns:78px minmax(0,1fr) 58px}
+  .bar{grid-template-columns:104px minmax(0,1fr) 58px}
   .hint{display:none}
 }
 </style>
@@ -385,9 +385,9 @@ canvas.spark{width:100%;height:46px;display:block;margin-top:6px}
     // history test
     const h = R.history;
     if (h && h.hundred) {
-      const rows = [['Top pick', h.hundred.top1], ['Top 3', h.hundred.top3], ['Every trade', h.hundred.every], ['Hold SPY', h.hundred.spyHold]].filter(r => r[1] != null);
+      const rows = [['Top pick', h.hundred.top1], ['Top pick, hourly', h.hundred.top1live], ['Top 3', h.hundred.top3], ['Every trade', h.hundred.every], ['Hold SPY', h.hundred.spyHold]].filter(r => r[1] != null);
       const span = Math.max(5, ...rows.map(r => Math.abs(r[1] - 100)));
-      const vc = h.verdict === 'PROMISING' ? 'ok' : h.verdict === 'MIXED' ? 'mid' : '';
+      const vc = String(h.verdict).startsWith('PROMISING') ? 'mid' : h.verdict === 'MIXED' ? 'mid' : '';
       $('hist').innerHTML = `<div class="muted mono" style="font-size:11.5px;margin-bottom:8px">$100 → after ${h.period?.evalSessions ?? '—'} sessions (${esc(h.period?.evalStart)} to ${esc(h.period?.end)}), ${h.universe?.withData ?? '—'} stocks</div>
         <div class="bars">${rows.map(([l, v]) => { const d = v - 100, w = Math.abs(d) / span * 50;
           return `<div class="bar"><span>${l}</span><span class="tr"><i style="${d >= 0 ? 'left:50%' : 'right:50%'};width:${w}%;background:${d >= 0 ? 'var(--up)' : 'var(--down)'}"></i></span><span class="v ${cls(d)}">${money(v)}</span></div>`; }).join('')}</div>

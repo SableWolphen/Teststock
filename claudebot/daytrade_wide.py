@@ -168,6 +168,16 @@ def top_pick_day(led, made, day, ranked_before):
     T["stats"] = tp.summarize(rets, sessions=len({t["day"] for t in T["trades"]}), position_usd=POSITION_USD)
     T["stats"]["sessionsWatched"] = len(T["sessions"])
     T["gates"] = tp.gates(T["stats"])
+    # the version the hourly executor could really trade (top_pick.LIVE_STRATEGIES)
+    L = T.setdefault("hourly", {"note": "Same desk, only strategies the hourly executor can trade as simulated.", "trades": []})
+    live_ranked = [(k, s) for k, s in ranked_before if k.split("|", 1)[0] in tp.LIVE_STRATEGIES]
+    pl = tp.pick([m for m in made if m["strategy"] in tp.LIVE_STRATEGIES], live_ranked, n=1)
+    if pl:
+        x = pl[0]
+        L["trades"] = (L["trades"] + [{"day": day, "strategy": x["strategy"], "symbol": x["symbol"], "entryT": x["entryT"], "rank": x["rank"],
+                                       "retPct": x["retPct"], "pnlUsd": x["pnlUsd"], "reason": x["reason"]}])[-400:]
+    L["stats"] = tp.summarize([t["retPct"] / 100 for t in L["trades"]], sessions=len({t["day"] for t in L["trades"]}), position_usd=POSITION_USD)
+    L["gates"] = tp.gates(L["stats"])
     return T["today"]
 
 

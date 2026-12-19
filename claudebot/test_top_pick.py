@@ -69,16 +69,20 @@ sigs = {}
 for i, d in enumerate(days):
     sigs[d] = [{"day": d, "strategy": "vwap", "symbol": "GOOD", "entryT": d + "T16:00:00Z", "ret": 0.006 if i % 4 else -0.002, "reason": "t"},
                {"day": d, "strategy": "orb", "symbol": "BAD", "entryT": d + "T14:40:00Z", "ret": -0.004, "reason": "s"}]
+    sigs[d].append({"day": d, "strategy": "gaplive", "symbol": "HOURLY", "entryT": d + "T14:45:00Z", "ret": 0.004 if i % 3 else -0.003, "reason": "t"})
 LATE = days[-5]
 sigs[LATE].append({"day": LATE, "strategy": "mom", "symbol": "LUCKY", "entryT": LATE + "T14:35:00Z", "ret": 0.5, "reason": "t"})
 pol, picks, _ = tpr.replay(days, sigs)
 assert len(pol["top1"]) == 30 and all(len(rs) == 1 for _, rs in pol["top1"]), pol["top1"][:3]
-assert {p["symbol"] for p in picks} == {"GOOD"}, {p["symbol"] for p in picks}               # BAD fires first but never ranks; LUCKY had no history
-assert sum(len(rs) for _, rs in pol["every"]) == 61                                          # every: all 2 a day + LUCKY
+assert "BAD" not in {p["symbol"] for p in picks} and "LUCKY" not in {p["symbol"] for p in picks}   # BAD fires first but never ranks; LUCKY had no history
+assert sum(len(rs) for _, rs in pol["every"]) == 91                                          # every: all 3 a day + LUCKY
+# the hourly-tradable variant only ever takes the gaplive pair, even though GOOD ranks higher and HOURLY fires earlier
+assert len(pol["top1live"]) == 30 and all(len(rs) == 1 for _, rs in pol["top1live"])
+assert {p["symbol"] for p in picks} <= {"GOOD", "HOURLY"} and "gaplive" in tp.LIVE_STRATEGIES
 d = tpr.describe(pol["top1"])
 assert d["trades"] == 30 and d["hundredDollarEnd"] > 100 and d["months"] >= 1
 e = tpr.describe(pol["every"])
-assert e["tradesPerSession"] == 2.0 and e["trades"] == 61
+assert e["tradesPerSession"] == 3.0 and e["trades"] == 91
 
 # rolling window: after LOOKBACK sessions an old pair's record is forgotten
 days2 = [(datetime(2025, 1, 2) + timedelta(days=i)).date().isoformat() for i in range(tp.LOOKBACK + tpr.WARMUP + 5)]
@@ -103,6 +107,14 @@ out2 = dw.top_pick_day(led, made, "2026-12-19", [])
 assert out2["pick"] is None and "no pair" in out2["detail"] and T["stats"]["sessionsWatched"] == 2
 assert dw.next_top_list(led)[0]["pair"] == "vwap|AAA"
 assert "PAPER ONLY" in T["note"]
+# hourly variant: only gaplive signals, from gaplive pairs ranked before the session
+led2 = {"pairs": {"vwap|AAA": {"name": "VWAP dip on AAA", "trades": 8, "wins": 6, "gain": 2.0, "loss": 0.4, "retSum": 6.4},
+                  "gaplive|BBB": {"name": "Gap-down buy (live timing) on BBB", "trades": 6, "wins": 4, "gain": 1.0, "loss": 0.3, "retSum": 3.0}}}
+made2 = made + [{"day": "2026-12-18", "strategy": "gaplive", "symbol": "BBB", "entryT": "2026-12-18T14:45:00Z", "retPct": 0.8, "pnlUsd": 0.2, "reason": "target"}]
+dw.top_pick_day(led2, made2, "2026-12-18", tp.rank(led2["pairs"]))
+H = led2["topPick"]["hourly"]
+assert [t["symbol"] for t in H["trades"]] == ["BBB"] and led2["topPick"]["today"]["pick"]["symbol"] == "BBB"   # BBB also fires first overall
+assert H["stats"]["trades"] == 1 and not H["gates"]["passed"]
 
 # nothing in the Top-pick code can place an order or touch a live config
 for f in ("top_pick.py", "top_pick_research.py"):

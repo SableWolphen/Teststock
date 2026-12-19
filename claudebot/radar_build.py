@@ -65,7 +65,9 @@ def build(wide, research, score, signal, universe, now=None):
     if pol:
         hist = {"verdict": research.get("verdict"), "text": research.get("verdictText"), "period": research.get("period"),
                 "universe": research.get("universe"),
-                "hundred": {k: (pol.get(k) or {}).get("hundredDollarEnd") for k in ("top1", "top3", "every", "spyHold")},
+                "hundred": {k: (pol.get(k) or {}).get("hundredDollarEnd") for k in ("top1", "top1live", "top3", "every", "spyHold")},
+                "costStress": (pol.get("top1") or {}).get("costStress"), "needsFiveMinutePct": (pol.get("top1") or {}).get("needsFiveMinutePct"),
+                "halves": [{k: h.get(k) for k in ("from", "to", "profitFactor", "hundredDollarEnd")} for h in (pol.get("top1") or {}).get("halves") or []],
                 "top1": {k: (pol.get("top1") or {}).get(k) for k in ("trades", "winRatePct", "profitFactor", "avgTradePct", "monthsUp", "months")},
                 "every": {k: (pol.get("every") or {}).get(k) for k in ("trades", "winRatePct", "profitFactor", "avgTradePct", "tradesPerSession")},
                 "gates": (research.get("top1Gates") or {}).get("checks"), "generatedAt": research.get("generatedAt")}
