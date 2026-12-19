@@ -207,7 +207,10 @@ canvas.spark{width:100%;height:46px;display:block;margin-top:6px}
     const h = Math.round(m / 60); if (h < 36) return h + ' h ago';
     return Math.round(h / 24) + ' d ago';
   };
-  const get = u => fetch(u + (u.includes('?') ? '&' : '?') + 't=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
+  // newest data straight from main (like the other HQ pages), falling back to the copy deployed with this page
+  const RAW = 'https://raw.githubusercontent.com/SableWolphen/teststock/main/docs/';
+  const one = u => fetch(u + (u.includes('?') ? '&' : '?') + 't=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
+  const get = u => one(RAW + u).then(j => j || one(u));
 
   let R = null, S = null, nodes = [], mesh = [], selected = null, topSym = null;
 
