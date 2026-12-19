@@ -78,3 +78,14 @@ gates on executable paper prices is pre-approved for real money:
   with doubled costs, bootstrap lower bound > 0. A mode that cannot be executed by the bot (spreads:
   Robinhood blocks agent multi-leg orders) or cannot fit under the caps (dip calls at the current
   account size) is reported to the board instead.
+
+## Board order 2026-12-19: "Do this" (TikTok: "Opus scans 416 markets, trades only the top one, 24/7")
+- The market-wide lab now scans ~440 stocks/ETFs (`claudebot/wide_universe.json` extras) and runs a **Top-pick paper
+  desk** (`claudebot/top_pick.py`): one $25 pretend trade a session, the first signal from the 10 best strategy+stock
+  pairs ranked on earlier sessions only. Ledger: `docs/data/claudebot-daytrade-wide.json` `topPick`.
+- History test: `claudebot/top_pick_research.py` (weekly) compares top pick vs every trade vs holding SPY since 2025.
+- Market Radar page (`docs/radar.html`, data `docs/data/claudebot-radar.json`): the sphere of every market scanned.
+- The "take every trade it can find" half of the pitch is NOT adopted: the lab has paper-traded exactly that since
+  2026-11-02 and it loses after costs. Top-pick goes live only through the 2026-11-06 gates (30+ paper trades over
+  20+ sessions, PF >= 1.3, profit at doubled cost, bootstrap > 0), inside the governor's unchanged caps.
+

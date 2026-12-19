@@ -2,7 +2,7 @@
 """ClaudeBot market-wide paper lab (PAPER ONLY): replays today on every stock we watch.
 
 After each close, pulls today's real 5-minute bars (Alpaca, IEX feed) for the whole universe
-(Dip desk ETFs + options desk scanUniverse, ~120 names) and runs the same four day-trade
+(Dip desk ETFs + options desk scanUniverse + wide_universe.json extras, ~400 names; board 2026-12-19) and runs the same four day-trade
 strategies as the day-trade desk (daytrade_paper.py settings) on each one. Every signal is a $25
 pretend trade. It also records how each stock did today (open->close and vs yesterday's close)
 so the desk learns which strategies, stocks and kinds of days work.
@@ -31,17 +31,14 @@ _s = importlib.util.spec_from_file_location("dtp", os.path.join(HERE, "daytrade_
 dtp = importlib.util.module_from_spec(_s); _s.loader.exec_module(dtp)
 dtb = dtp.dtb
 POSITION_USD = dtp.POSITION_USD
+sys.path.insert(0, HERE)
+import top_pick as tp  # noqa: E402
 KEEP_TRADES_DAYS = 30          # detailed trades kept; aggregate stats keep everything
 
 
 def universe():
-    ob = json.load(open(os.path.join(HERE, "optbuy_config.json")))
-    dc = json.load(open(os.path.join(HERE, "dip_config.json")))
-    seen, out = set(), []
-    for s in dc["symbols"] + ob["symbols"] + ob.get("scanUniverse", []):
-        if s not in seen:
-            seen.add(s); out.append(s)
-    return out
+    """Board 2026-12-19: the Dip desk funds, the options desk lists and the wide extras (~400 names, top_pick.universe())."""
+    return tp.universe()
 
 
 def alpaca(path):
@@ -98,6 +95,7 @@ def record(inp, led, now=None):
     made, movers = [], []
     agg = led.setdefault("strategies", {})
     pairs = led.setdefault("pairs", {})
+    ranked_before = tp.rank(pairs)                 # Top-pick desk: ranks use earlier sessions only
     for sym, v in complete.items():
         b = v["bars"]
         movers.append({"symbol": sym, "dayPct": round(100 * (b[-1]["c"] / v["prevClose"] - 1), 2),
@@ -106,8 +104,8 @@ def record(inp, led, now=None):
             t = dtb.simulate(st, c["params"], b, v["prevClose"])
             if not t:
                 continue
-            rec = {"day": day, "strategy": st, "symbol": sym, "entry": t["entry"], "exit": t["exit"], "retPct": round(100 * t["ret"], 3),
-                   "pnlUsd": round(POSITION_USD * t["ret"], 3), "reason": t["reason"]}
+            rec = {"day": day, "strategy": st, "symbol": sym, "entryT": t["entryT"], "entry": t["entry"], "exit": t["exit"],
+                   "retPct": round(100 * t["ret"], 3), "pnlUsd": round(POSITION_USD * t["ret"], 3), "reason": t["reason"]}
             made.append(rec)
             for key, store, name in ((st, agg, dtb.NAMES[st]), (f"{st}|{sym}", pairs, f"{dtb.NAMES[st]} on {sym}")):
                 a = store.setdefault(key, {"name": name, "trades": 0, "wins": 0, "gain": 0.0, "loss": 0.0, "retSum": 0.0})
@@ -126,7 +124,9 @@ def record(inp, led, now=None):
              "breadthUpPct": round(100 * sum(m["dayPct"] > 0 for m in movers) / len(movers), 1)}
     for st in cfg:
         today["byStrategy"][st] = {"name": dtb.NAMES[st], **stats([t for t in made if t["strategy"] == st])}
+    today["moves"] = {m["symbol"]: m["dayPct"] for m in movers}
     led["today"] = today
+    top_pick_day(led, made, day, ranked_before)
     led["history"] = ([h for h in led.get("history", []) if h["date"] != day] + [{k: today[k] for k in ("date", "stocks", "trades", "breadthUpPct")} |
                       {"pnlUsd": round(sum(t["pnlUsd"] for t in made), 2), "byStrategy": {k: v["pnlUsd"] for k, v in today["byStrategy"].items()}}])[-400:]
     led["leaderboard"] = sorted((view(a) | {"id": k} for k, a in agg.items()), key=lambda r: -(r["pnlUsd"] or 0))
@@ -135,6 +135,7 @@ def record(inp, led, now=None):
     led["bestPairs"] = sorted([p for p in pv if p["trades"] >= 3], key=lambda r: -(r["pnlUsd"] or 0))[:15]
     led["recentTrades"] = ([t for t in led.get("recentTrades", []) if t["day"] >= (date.fromisoformat(day) - timedelta(days=KEEP_TRADES_DAYS)).isoformat()] + made)[-3000:]
     led["days"] = (led.get("days", []) + [day])[-400:]
+    led["topPick"]["nextTopList"] = next_top_list(led)
     led["updatedAt"] = now.isoformat().replace("+00:00", "Z")
     best = today["best"][0] if made else None
     detail = (f"{day}: {len(complete)} stocks, {len(made)} paper trades, {usd(sum(t['pnlUsd'] for t in made))}"
@@ -142,6 +143,45 @@ def record(inp, led, now=None):
               + f"; top mover {movers[0]['symbol']} {movers[0]['dayPct']:+.2f}%")
     led.setdefault("runs", []).append({"t": led["updatedAt"], "action": "paper-day", "detail": detail}); led["runs"] = led["runs"][-60:]
     return {"status": "ok", "detail": detail}
+
+
+def top_pick_day(led, made, day, ranked_before):
+    """Board 2026-12-19 Top-pick paper desk: one $25 pretend trade a session, the first signal from the
+    top-10 strategy+stock pairs ranked on the lab's EARLIER sessions (top_pick.py). PAPER ONLY."""
+    T = led.setdefault("topPick", {"note": "PAPER ONLY. Scan every market, take only the first signal of the session from the "
+                                           "10 best-ranked strategy+stock pairs (ranked on earlier sessions only). Board 2026-12-19.",
+                                   "sessions": [], "trades": []})
+    if day in T["sessions"]:
+        return None
+    p = tp.pick(made, ranked_before, n=1)
+    T["sessions"] = (T["sessions"] + [day])[-400:]
+    T["topListUsed"] = [{"pair": k, "name": pairs_name(led, k), "score": round(s, 4)} for k, s in ranked_before[:tp.TOP_K]]
+    if p:
+        x = p[0]
+        T["trades"].append({"day": day, "strategy": x["strategy"], "name": dtb.NAMES[x["strategy"]], "symbol": x["symbol"], "entryT": x["entryT"],
+                            "rank": x["rank"], "retPct": x["retPct"], "pnlUsd": x["pnlUsd"], "reason": x["reason"]})
+        T["trades"] = T["trades"][-400:]
+    T["today"] = {"day": day, "pick": T["trades"][-1] if p else None,
+                  "detail": (f"{day}: {T['trades'][-1]['name']} on {T['trades'][-1]['symbol']} {T['trades'][-1]['retPct']:+.2f}%" if p else
+                             f"{day}: no signal from the top list" if ranked_before else f"{day}: no pair has enough history to rank yet")}
+    rets = [t["retPct"] / 100 for t in T["trades"]]
+    T["stats"] = tp.summarize(rets, sessions=len({t["day"] for t in T["trades"]}), position_usd=POSITION_USD)
+    T["stats"]["sessionsWatched"] = len(T["sessions"])
+    T["gates"] = tp.gates(T["stats"])
+    return T["today"]
+
+
+def pairs_name(led, k):
+    a = (led.get("pairs") or {}).get(k)
+    if a:
+        return a["name"]
+    st, sym = k.split("|", 1)
+    return f"{dtb.NAMES.get(st, st)} on {sym}"
+
+
+def next_top_list(led):
+    """What goes into the NEXT session: ranked on everything recorded so far."""
+    return [{"pair": k, "name": pairs_name(led, k), "score": round(s, 4)} for k, s in tp.rank(led.get("pairs") or {})[:tp.TOP_K]]
 
 
 def usd(v):

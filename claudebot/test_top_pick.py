@@ -1,0 +1,112 @@
+"""Top-pick desk and research (board 2026-12-19). Run: python claudebot/test_top_pick.py
+Ranks use earlier sessions only, only the top list is ever traded, and nothing here can reach a live desk."""
+import importlib.util
+import os
+import sys
+from datetime import datetime, timedelta, timezone
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import top_pick as tp  # noqa: E402
+
+# --- scoring: too few trades, weak profit factor or a negative average never make the list
+S = {}
+for r in (1.0, 1.0, -0.2, 0.8, 0.5):
+    tp.add(S, "vwap|AAA", r)
+for r in (1.0, -1.0, 1.0, -1.0, 0.1):
+    tp.add(S, "orb|BBB", r)            # PF ~1.05: below 1.3
+for r in (3.0, 3.0, 3.0):
+    tp.add(S, "gap|CCC", r)            # only 3 trades: not rankable yet
+for r in (0.4,) * 30 + (-0.1,) * 5:
+    tp.add(S, "mom|DDD", r)            # many modest wins: shrinkage favours it over AAA's 5 trades
+R = tp.rank(S)
+assert [p for p, _ in R] == ["mom|DDD", "vwap|AAA"], R
+assert tp.pair_score(4, 10, 0, 4) is None and tp.pair_score(5, 1, 2, 1) is None and tp.pair_score(5, 2, 1, -1) is None
+
+# add/remove is symmetric (the research's rolling window relies on it)
+S2 = {}
+tp.add(S2, "x|Y", 1.5); tp.add(S2, "x|Y", -0.5); tp.add(S2, "x|Y", 1.5, sign=-1); tp.add(S2, "x|Y", -0.5, sign=-1)
+assert S2 == {}, S2
+
+# --- picking: only top-list pairs, earliest entry first, same time -> better rank, one per stock
+ranked = [("vwap|AAA", 0.5), ("mom|DDD", 0.4), ("orb|EEE", 0.3)]
+sig = [
+    {"strategy": "orb", "symbol": "ZZZ", "entryT": "2026-12-18T14:35:00Z"},   # earliest but not on the list
+    {"strategy": "mom", "symbol": "DDD", "entryT": "2026-12-18T17:35:00Z"},
+    {"strategy": "orb", "symbol": "EEE", "entryT": "2026-12-18T15:00:00Z"},
+    {"strategy": "vwap", "symbol": "AAA", "entryT": "2026-12-18T15:00:00Z"},
+    {"strategy": "gap", "symbol": "AAA", "entryT": "2026-12-18T14:40:00Z"},   # AAA, but gap|AAA isn't ranked
+]
+p1 = tp.pick(sig, ranked, n=1)
+assert [(x["strategy"], x["symbol"], x["rank"]) for x in p1] == [("vwap", "AAA", 1)], p1
+p3 = tp.pick(sig, ranked, n=3)
+assert [x["symbol"] for x in p3] == ["AAA", "EEE", "DDD"], p3
+assert tp.pick(sig, [], n=1) == [] and tp.pick([], ranked) == []
+assert tp.pick(sig, ranked, k=1, n=3) == [dict(sig[3], rank=1, rankScore=0.5)]
+
+# --- summary and gates
+s = tp.summarize([0.01] * 20 + [-0.005] * 15, sessions=35)
+assert s["trades"] == 35 and s["profitFactor"] == round(0.2 / 0.075, 2) and s["pnlUsd"] == round(25 * (0.2 - 0.075), 2)
+g = tp.gates(s)
+assert g["passed"], g
+assert not tp.gates(tp.summarize([0.01] * 20 + [-0.005] * 15, sessions=12))["passed"]          # too few sessions
+assert not tp.gates(tp.summarize([0.001] * 20 + [-0.001] * 15, sessions=35))["checks"]["profitAtDoubleCost"]
+assert tp.summarize([])["trades"] == 0 and not tp.gates(tp.summarize([]))["passed"]
+big = tp.summarize([0.002, -0.001] * 2500)                                                        # normal approximation path
+assert big["trades"] == 5000 and big["bootstrapLowPct"] is not None
+
+# universe: ~400 names, the Dip desk funds first, no duplicates
+U = tp.universe()
+assert len(U) == len(set(U)), "duplicates"
+assert len(U) >= 350, len(U)
+assert "SPY" in U[:10] and "IBIT" in U
+
+# --- research replay: walk-forward, a pair that only works on the day being traded is never picked that day
+spec = importlib.util.spec_from_file_location("tpr", os.path.join(HERE, "top_pick_research.py"))
+tpr = importlib.util.module_from_spec(spec); spec.loader.exec_module(tpr)
+days = [(datetime(2025, 1, 2) + timedelta(days=i)).date().isoformat() for i in range(tpr.WARMUP + 30)]
+sigs = {}
+for i, d in enumerate(days):
+    sigs[d] = [{"day": d, "strategy": "vwap", "symbol": "GOOD", "entryT": d + "T16:00:00Z", "ret": 0.006 if i % 4 else -0.002, "reason": "t"},
+               {"day": d, "strategy": "orb", "symbol": "BAD", "entryT": d + "T14:40:00Z", "ret": -0.004, "reason": "s"}]
+LATE = days[-5]
+sigs[LATE].append({"day": LATE, "strategy": "mom", "symbol": "LUCKY", "entryT": LATE + "T14:35:00Z", "ret": 0.5, "reason": "t"})
+pol, picks, _ = tpr.replay(days, sigs)
+assert len(pol["top1"]) == 30 and all(len(rs) == 1 for _, rs in pol["top1"]), pol["top1"][:3]
+assert {p["symbol"] for p in picks} == {"GOOD"}, {p["symbol"] for p in picks}               # BAD fires first but never ranks; LUCKY had no history
+assert sum(len(rs) for _, rs in pol["every"]) == 61                                          # every: all 2 a day + LUCKY
+d = tpr.describe(pol["top1"])
+assert d["trades"] == 30 and d["hundredDollarEnd"] > 100 and d["months"] >= 1
+e = tpr.describe(pol["every"])
+assert e["tradesPerSession"] == 2.0 and e["trades"] == 61
+
+# rolling window: after LOOKBACK sessions an old pair's record is forgotten
+days2 = [(datetime(2025, 1, 2) + timedelta(days=i)).date().isoformat() for i in range(tp.LOOKBACK + tpr.WARMUP + 5)]
+sigs2 = {d: ([{"day": d, "strategy": "vwap", "symbol": "OLD", "entryT": d + "T16:00:00Z", "ret": 0.01, "reason": "t"}] if i < 10 else
+             [{"day": d, "strategy": "vwap", "symbol": "OLD", "entryT": d + "T16:00:00Z", "ret": -0.01, "reason": "t"}] if i == len(days2) - 1 else [])
+         for i, d in enumerate(days2)}
+pol2, picks2, stats2 = tpr.replay(days2, sigs2)
+assert picks2 == [], picks2                                  # its ten wins fell out of the 60-session window
+
+# --- the lab's forward desk: one pick a session from the list ranked BEFORE the session, recorded once
+spec = importlib.util.spec_from_file_location("dw", os.path.join(HERE, "daytrade_wide.py"))
+dw = importlib.util.module_from_spec(spec); spec.loader.exec_module(dw)
+led = {"pairs": {"vwap|AAA": {"name": "VWAP dip on AAA", "trades": 8, "wins": 6, "gain": 2.0, "loss": 0.4, "retSum": 6.4}}}
+made = [{"day": "2026-12-18", "strategy": "orb", "symbol": "ZZZ", "entryT": "2026-12-18T14:35:00Z", "retPct": 2.0, "pnlUsd": 0.5, "reason": "target"},
+        {"day": "2026-12-18", "strategy": "vwap", "symbol": "AAA", "entryT": "2026-12-18T16:00:00Z", "retPct": -0.4, "pnlUsd": -0.1, "reason": "stop"}]
+out = dw.top_pick_day(led, made, "2026-12-18", tp.rank(led["pairs"]))
+T = led["topPick"]
+assert out["pick"]["symbol"] == "AAA" and T["stats"]["trades"] == 1 and T["stats"]["pnlUsd"] == -0.1 and not T["gates"]["passed"]
+assert T["topListUsed"][0]["name"] == "VWAP dip on AAA"
+assert dw.top_pick_day(led, made, "2026-12-18", tp.rank(led["pairs"])) is None and T["stats"]["trades"] == 1   # same day twice: once
+out2 = dw.top_pick_day(led, made, "2026-12-19", [])
+assert out2["pick"] is None and "no pair" in out2["detail"] and T["stats"]["sessionsWatched"] == 2
+assert dw.next_top_list(led)[0]["pair"] == "vwap|AAA"
+assert "PAPER ONLY" in T["note"]
+
+# nothing in the Top-pick code can place an order or touch a live config
+for f in ("top_pick.py", "top_pick_research.py"):
+    src = open(os.path.join(HERE, f)).read()
+    for bad in ("place_", "review_equity", "review_option", "governor.py check", "mcp__"):
+        assert bad not in src, (f, bad)
+print("top-pick ok")
