@@ -5,7 +5,7 @@ name: ClaudeBot top-pick research
 on:
   workflow_dispatch:
   schedule:
-    - cron: '41 9 * * 0'   # Sundays: refresh with the latest week
+    - cron: '47 21 * * 1-5'   # every trading evening: today's session in, tomorrow's top list out (fast_paper.py reads it)
   push:
     branches: [main]
     paths: ['claudebot/top_pick.py', 'claudebot/top_pick_research.py', 'claudebot/wide_universe.json', '.github/workflows/claudebot-top-pick-research.yml']
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   research:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with: { ref: main }

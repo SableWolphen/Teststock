@@ -256,7 +256,9 @@ def describe(rows):
 
 
 def main():
-    end = (datetime.now(timezone.utc) - timedelta(days=1)).date().isoformat()
+    now = datetime.now(timezone.utc)
+    # after 21:30 UTC today's session is over (EST close 21:00 UTC); otherwise stop at yesterday
+    end = (now if now.hour * 60 + now.minute >= 21 * 60 + 30 else now - timedelta(days=1)).date().isoformat()
     syms = tp.universe()
     cfg = dtp.settings()
     t0 = time.time()
@@ -265,9 +267,14 @@ def main():
     # board 2026-12-19 follow-up: the same rankings, (a) charging a realistic penny spread, (b) traded the way ClaudeBot
     # can (hourly run + Robinhood OCO exits), (c) both. Each world ranks on its own results, walk-forward.
     for tag, ss in (("tick", with_tick_cost(sigs)), ("hb", hsig), ("hbtick", with_tick_cost(hsig))):
-        pp, _, _ = replay(days, ss)
+        pp, pk, st_ = replay(days, ss)
         for k in ("every", "top3", "top1"):
             pol[f"{tag}_{k}"] = pp[k]
+        if tag == "tick":                              # the full-speed paper trader (fast_paper.py) trades this list
+            tick_picks, tick_stats = pk, st_
+            if len(days) > tp.LOOKBACK:                # the next session's window: drop the session that leaves it
+                for x in ss.get(days[-tp.LOOKBACK - 1], []):
+                    tp.add(tick_stats, f"{x['strategy']}|{x['symbol']}", 100 * x["ret"], POSITION_USD, sign=-1)
     ev = days[WARMUP:]
     half = len(ev) // 2
     res = {}
@@ -351,6 +358,14 @@ def main():
                     "tickCost": "half of a 1-cent spread per side ($0.005/price)"},
         "mostPicked": sorted(({"pair": k, "picks": v["n"], "avgPct": round(v["retSum"] / v["n"], 3)} for k, v in picked.items()), key=lambda r: -r["picks"])[:12],
         "recentPicks": picks[-25:],
+        "tickPicks": tick_picks[-40:],
+        "liveTopList": {
+            "asOf": days[-1], "forSessionAfter": days[-1], "world": "tick (penny-spread costs)",
+            "note": "Ranked on the last LOOKBACK sessions up to and including asOf; fast_paper.py trades the first signal from it on the next session.",
+            "pairs": [{"pair": k, "strategy": k.split("|")[0], "symbol": k.split("|")[1], "name": f"{dtb.NAMES[k.split('|')[0]]} on {k.split('|')[1]}",
+                       "score": round(sc, 4), "trades": tick_stats[k]["trades"], "avgPct": round(tick_stats[k]["retSum"] / tick_stats[k]["trades"], 3)}
+                      for k, sc in tp.rank(tick_stats)[:tp.TOP_K]],
+            "params": {k: v["params"] for k, v in cfg.items()}},
         "limitations": [
             "Today's liquid stocks were chosen for the list, so names that collapsed or delisted before now are missing (survivorship bias makes results look better, not worse).",
             "IEX bars are a slice of all trading; quiet names may miss bars, and real fills can be worse than the next bar's open.",

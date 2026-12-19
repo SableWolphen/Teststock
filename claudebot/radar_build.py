@@ -29,7 +29,7 @@ def load(name):
         return {}
 
 
-def build(wide, research, score, signal, universe, now=None):
+def build(wide, research, score, signal, universe, now=None, fast=None):
     now = now or datetime.now(timezone.utc)
     pairs = wide.get("pairs") or {}
     ranked = tp.rank(pairs)
@@ -98,12 +98,17 @@ def build(wide, research, score, signal, universe, now=None):
         "history": hist,
         "realMoney": {"botUsd": tot.get("bot"), "spyUsd": tot.get("spy"), "savingsUsd": tot.get("savings"), "verdict": score.get("verdict"),
                       "trades": len(score.get("trades") or []), "at": score.get("generatedAt")},
+        "fastPaper": ({"stats": fast.get("stats"), "gates": (fast.get("gates") or {}).get("checks"), "hundred": fast.get("hundred"),
+                       "curve": fast.get("curve"), "recent": (fast.get("trades") or [])[-6:][::-1], "openNow": fast.get("openNow"),
+                       "sessions": len(fast.get("sessions") or {}), "lastSession": (sorted((fast.get("sessions") or {}).items()) or [[None, None]])[-1],
+                       "updatedAt": fast.get("updatedAt")} if fast else None),
+        "liveTopList": (research.get("liveTopList") or {}).get("pairs"), "liveTopListAsOf": (research.get("liveTopList") or {}).get("asOf"),
     }
 
 
 def main():
     out = build(load("claudebot-daytrade-wide.json"), load("claudebot-top-pick-research.json"), load("claudebot-scoreboard.json"),
-                load("claudebot-signal.json"), tp.universe())
+                load("claudebot-signal.json"), tp.universe(), fast=load("claudebot-fast-paper.json"))
     with open(OUT, "w") as f:
         json.dump(out, f, separators=(",", ":")); f.write("\n")
     print(json.dumps(out["counts"]))

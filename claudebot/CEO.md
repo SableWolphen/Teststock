@@ -88,4 +88,11 @@ gates on executable paper prices is pre-approved for real money:
 - The "take every trade it can find" half of the pitch is NOT adopted: the lab has paper-traded exactly that since
   2026-11-02 and it loses after costs. Top-pick goes live only through the 2026-11-06 gates (30+ paper trades over
   20+ sessions, PF >= 1.3, profit at doubled cost, bootstrap > 0), inside the governor's unchanged caps.
+- Board 2026-12-19 follow-up ("do whatever makes the most"): traded the way the hourly executor can (Robinhood OCO
+  exits), Top-pick's edge was gone ($100 -> ~$113 vs ~$125 SPY); only the 5-minute version with penny-spread costs
+  beat SPY (~$184). `claudebot/fast_paper.py` + `.github/workflows/claudebot-fast-paper.yml` now forward-test that
+  version on the repo's **Alpaca PAPER account** (paper-api only, asserted; never Robinhood): the evening research
+  publishes `liveTopList`, the morning job places one paper bracket order on the first top-list signal, the close job
+  sells by 15:40 ET and logs real paper fills to `docs/data/claudebot-fast-paper.json`. It can't reach real money: the
+  hourly Robinhood executor can't trade it at this speed, and anything live still needs the 2026-11-06 gates.
 
