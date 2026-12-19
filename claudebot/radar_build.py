@@ -40,6 +40,12 @@ def build(wide, research, score, signal, universe, now=None):
             best[sym] = (s, pairs[k]["name"])
     T = wide.get("topPick") or {}
     top_list = T.get("nextTopList") or [{"pair": k, "name": pairs[k]["name"], "score": round(s, 4)} for k, s in ranked[:tp.TOP_K]]
+    for r in top_list:
+        a = pairs.get(r["pair"]) or {}
+        if a.get("trades"):
+            r.update({"trades": a["trades"], "avgPct": round(a["retSum"] / a["trades"], 3),
+                      "winRatePct": round(100 * a.get("wins", 0) / a["trades"], 1),
+                      "profitFactor": round(a["gain"] / a["loss"], 2) if a.get("loss") else None})
     on_list = {}
     for i, r in enumerate(top_list):
         on_list.setdefault(r["pair"].split("|", 1)[1], i + 1)
