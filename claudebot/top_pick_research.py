@@ -255,10 +255,33 @@ def describe(rows):
     return s
 
 
-def main():
+def list_is_current(now, path=OUT):
+    """CEO 2026-12-20: True when the published liveTopList already covers the last finished session.
+    This workflow had ONE evening slot, and GitHub starts this repo's evening slots hours late (07:00-12:30 UTC
+    the next morning the week of 2026-12-07) or drops them; fast_paper.py trades the list at 13:20 UTC. Backup
+    slots run with --if-stale and skip the ~30-minute replay when an earlier run already covered the session."""
+    import mktcal
+    try:
+        with open(path) as f:
+            asof = (json.load(f).get("liveTopList") or {}).get("asOf")
+    except (OSError, ValueError):
+        asof = None
+    want = mktcal.last_finished_session(now)
+    return bool(asof) and asof >= want, asof, want
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
     now = datetime.now(timezone.utc)
-    # after 21:30 UTC today's session is over (EST close 21:00 UTC); otherwise stop at yesterday
-    end = (now if now.hour * 60 + now.minute >= 21 * 60 + 30 else now - timedelta(days=1)).date().isoformat()
+    if "--if-stale" in argv:
+        ok, asof, want = list_is_current(now)
+        if ok:
+            print(json.dumps({"status": "skip", "detail": f"top list from {asof} already covers {want}"}))
+            return 0
+        print(f"top list from {asof or 'nowhere'} is behind {want}: replaying")
+    # the last session whose close (+30 min for late bars) has passed; same rule --if-stale checks against
+    import mktcal
+    end = mktcal.last_finished_session(now)
     syms = tp.universe()
     cfg = dtp.settings()
     t0 = time.time()

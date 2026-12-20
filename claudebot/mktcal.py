@@ -64,6 +64,20 @@ def next_open(now: datetime) -> datetime:
     return datetime.combine(d, time(OPEN_MIN // 60, OPEN_MIN % 60), CT).astimezone(timezone.utc)
 
 
+def last_finished_session(now: datetime, grace_min: int = 30) -> str:
+    """The most recent trading day whose close (plus grace_min for late bars) has passed, as YYYY-MM-DD.
+
+    CEO 2026-12-20: the evening research jobs use this to tell a backup run whether the primary run already
+    covered the latest session (GitHub starts this repo's evening slots hours late or not at all)."""
+    loc = now.astimezone(CT)
+    d = loc.date()
+    if not (is_trading_day(d) and loc.hour * 60 + loc.minute >= close_minute(d) + grace_min):
+        d -= timedelta(days=1)
+        while not is_trading_day(d):
+            d -= timedelta(days=1)
+    return d.isoformat()
+
+
 def trading_days_between(a: date, b: date) -> int:
     """Trading days after a, up to and including b."""
     n, d = 0, a

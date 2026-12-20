@@ -154,3 +154,20 @@ assert ho["entry"] == o[15][0]                       # the 10:45 ET bar's open
 # a signal after the last daytime run is never traded
 assert tpr.bracket("orb", {"mins": 15, "r": None}, day_bars(o), 10.0, {"entryT": "2026-01-15T20:15:00Z"}) is None
 print("bracket ok")
+
+# --- CEO 2026-12-20: backup schedule slots skip the replay only when the list already covers the last session
+import json as _json, tempfile as _tf  # noqa: E402
+_r = importlib.util.spec_from_file_location("tpr_stale", os.path.join(HERE, "top_pick_research.py"))
+tpr = importlib.util.module_from_spec(_r); _r.loader.exec_module(tpr)
+with _tf.TemporaryDirectory() as _d:
+    _p = os.path.join(_d, "r.json")
+    _sat = datetime(2026, 12, 19, 10, 47, tzinfo=timezone.utc)          # Saturday morning after Fri 12-18
+    assert tpr.list_is_current(_sat, _p) == (False, None, "2026-12-18")   # no file: run
+    with open(_p, "w") as _f:
+        _json.dump({"liveTopList": {"asOf": "2026-12-17", "pairs": []}}, _f)
+    assert tpr.list_is_current(_sat, _p)[0] is False                      # Friday's slot never ran: run
+    with open(_p, "w") as _f:
+        _json.dump({"liveTopList": {"asOf": "2026-12-18", "pairs": []}}, _f)
+    assert tpr.list_is_current(_sat, _p)[0] is True                       # already done: skip
+    assert tpr.list_is_current(datetime(2026, 12, 22, 1, 47, tzinfo=timezone.utc), _p)[0] is False   # Monday not in yet
+print("top-pick stale check ok")

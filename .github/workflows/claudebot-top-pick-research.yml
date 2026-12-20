@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '47 21 * * 1-5'   # every trading evening: today's session in, tomorrow's top list out (fast_paper.py reads it)
+    # CEO 2026-12-20 backups: GitHub starts this repo's evening slots hours late or drops them, and fast_paper.py
+    # trades the list at 13:20 UTC. Scheduled runs use --if-stale, so a backup exits in seconds when the list is current.
+    - cron: '17 2 * * 2-6'
+    - cron: '37 10 * * 2-6'
   push:
     branches: [main]
     paths: ['claudebot/top_pick.py', 'claudebot/top_pick_research.py', 'claudebot/wide_universe.json', '.github/workflows/claudebot-top-pick-research.yml']
@@ -13,7 +17,7 @@ permissions:
   contents: write
 concurrency:
   group: claudebot-top-pick-research
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'push' }}   # a backup slot queues behind a running replay, never kills it
 jobs:
   research:
     runs-on: ubuntu-latest
@@ -24,7 +28,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: python claudebot/test_top_pick.py
-      - run: python claudebot/top_pick_research.py
+      - run: python claudebot/top_pick_research.py ${{ github.event_name == 'schedule' && '--if-stale' || '' }}
         env:
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_API_SECRET: ${{ secrets.ALPACA_API_SECRET }}
