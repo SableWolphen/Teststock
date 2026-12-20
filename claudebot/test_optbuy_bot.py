@@ -114,12 +114,20 @@ SC = {"generatedAt": "2026-11-04T02:00:00Z", "asOf": "2026-11-03", "watch": ["F"
 U = {**F, "symbols": {}, "scan": SC}
 a = act(U, c=cc)[0]; assert a["do"] == "need_scan_prices" and a["symbols"] == ["F", "SOFI"], a       # only names that could be $25 or less today
 P = {"F": 12.1, "SOFI": 25.2}                                                                        # both signal; SOFI is above $25
-a = act({**U, "scanPrices": P}, c=cc)[0]; assert a["do"] == "need_quality" and a["symbol"] == "F", a      # board 2026-11-11: good stocks only
+# board 2026-12-20 "More option trades then": the untested 'good stocks only' filter is OFF in the live config,
+# so an unprofitable, unrated stock goes straight on to the earnings check (no quality lookups at all)
+assert cfg["rules"]["cheapStock"]["quality"]["enabled"] is False
+assert (cfg["rules"]["cheapStock"]["minDte"], cfg["rules"]["cheapStock"]["maxDte"]) == (21, 40)
+a = act({**U, "scanPrices": P}, c=cc)[0]; assert a["do"] == "need_earnings" and a["symbol"] == "F", a
+a = act({**U, "scanPrices": P, "quality": {"F": {"pe": -6.7, "buy": 0, "hold": 0, "sell": 0}}}, c=cc)[0]; assert a["do"] == "need_earnings", a
+# the filter still works if the board switches it back on (board 2026-11-11: good stocks only)
+ccq = copy.deepcopy(cc); ccq["rules"]["cheapStock"]["quality"]["enabled"] = True
+a = act({**U, "scanPrices": P}, c=ccq)[0]; assert a["do"] == "need_quality" and a["symbol"] == "F", a
 GOOD = {"F": {"pe": 8.0, "buy": 6, "hold": 3, "sell": 0}}
 U = {**U, "quality": GOOD}
-assert "not profitable" in act({**U, "scanPrices": P, "quality": {"F": {"pe": -6.7, "buy": 9, "hold": 1, "sell": 0}}}, c=cc)[0]["reason"]
-assert "not rated a buy" in act({**U, "scanPrices": P, "quality": {"F": {"pe": 8, "buy": 9, "hold": 12, "sell": 0}}}, c=cc)[0]["reason"]
-assert "not rated a buy" in act({**U, "scanPrices": P, "quality": {"F": {"pe": 31, "buy": 0, "hold": 0, "sell": 0}}}, c=cc)[0]["reason"]   # no coverage (like PAYS)
+assert "not profitable" in act({**U, "scanPrices": P, "quality": {"F": {"pe": -6.7, "buy": 9, "hold": 1, "sell": 0}}}, c=ccq)[0]["reason"]
+assert "not rated a buy" in act({**U, "scanPrices": P, "quality": {"F": {"pe": 8, "buy": 9, "hold": 12, "sell": 0}}}, c=ccq)[0]["reason"]
+assert "not rated a buy" in act({**U, "scanPrices": P, "quality": {"F": {"pe": 31, "buy": 0, "hold": 0, "sell": 0}}}, c=ccq)[0]["reason"]   # no coverage (like PAYS)
 a = act({**U, "scanPrices": P}, c=cc)[0]; assert a == {"do": "need_earnings", "symbol": "F", "note": a["note"]}, a
 a = act({**U, "scanPrices": P, "earnings": {"F": "2026-11-17"}}, c=cc)[0]; assert a["do"] == "none" and "earnings" in a["reason"], a   # report inside 14 days
 U2 = {**U, "scanPrices": P, "earnings": {"F": None}, "expirations": {"F": ["2026-11-20", "2026-12-04", "2026-12-11"]}}

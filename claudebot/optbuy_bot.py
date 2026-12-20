@@ -227,8 +227,9 @@ def plan(f, cfg, led):
     for sig, rule, kind in sigs[: cfg["scan"].get("maxSignalsPerRun", 6)]:
         rc = live[rule]
         qc = rc.get("quality")
-        if kind == "stock" and qc:
-            # board 2026-11-11 "only buy good stocks": profitable and rated a buy by most analysts (untested filter)
+        if kind == "stock" and qc and qc.get("enabled", True):
+            # board 2026-11-11 "only buy good stocks": profitable and rated a buy by most analysts (untested filter;
+            # switched off 2026-12-20, board: "More option trades then")
             ql = (f.get("quality") or {}).get(sig)
             if ql is None:
                 return {"actions": [{"do": "need_quality", "symbol": sig,
