@@ -179,7 +179,6 @@ several days); `"paper"` = record only, place nothing. Tickers and rules live in
 | `need_leg_quotes` | fetch into `legs`, re-plan |
 | `place_tp` | LIVE: resting take-profit. `review_option_order` then `place_option_order`: legs [{shortId, buy, close}, {longId, sell, close}], direction debit, limit `limitPrice`, quantity "1", **time_in_force gtc**. Log it. (Placed from the day after entry so a same-day round trip can't count as a day trade.) |
 | `cancel_order` | `cancel_option_order(orderId)` (pre-authorized for the bot's own orders); confirm it's cancelled before the next action |
-| `place_tp` | board 2026-11-20 "when it gets profit we sell": governor check (desk optbuy, side sell) must ALLOW; review_option_order then place_option_order: one leg (id, side sell, position_effect close), type limit, price limitPrice, quantity "1", time_in_force **gtc**, fresh UUID ref_id. Confirm it is resting (state confirmed/queued), then re-plan. When it fills, the next run sees the option gone and records it via `record_broker_close` (the fill price is the take-profit price). |
 | `record_broker_close` | the spread is gone from Robinhood: find the filled closing order for those legs in `get_option_orders(state filled)` and run `options_bot.py close --debit <its net price> --reason "take profit (resting order)"` (or "closed at broker" if it wasn't the TP order) |
 | `open_spread` | LIVE: `review_option_order` with legs [{option_id: shortId, side sell, position_effect open}, {option_id: longId, side buy, position_effect open}], direction credit, type limit, price = `limitPrice`, quantity "1", time_in_force gfd, chain_symbol + underlying_type equity. If review shows a blocking alert, log it and stop. Otherwise `place_option_order` with the same params and a fresh UUID ref_id. Poll `get_option_orders(order_id)` ~every 30s for up to 3 minutes. Not filled: replace isn't needed; cancel it, then place once more at `minAcceptableCredit` and wait 3 more minutes; still not filled: cancel and log "no fill". Filled: `options_bot.py open --json '<action JSON>' --credit <actual net credit per share>`. PAPER: just `open --json`. |
 | `close_spread` | LIVE: legs [{shortId, side buy, position_effect close}, {longId, side sell, position_effect close}], direction debit, type limit, price = `limitPrice`, quantity "1", gfd. Poll up to 3 minutes; if not filled, cancel and re-place at limitPrice + 0.03 (never above the spread width); repeat up to 3 times. Filled: `options_bot.py close --debit <actual net debit> --reason "<reason>"`. If still not filled, log an error so the next run retries. PAPER: just `close --debit <debit>`. |
@@ -343,14 +342,15 @@ close and is still below it, and sells at a later run at the 1% stop, back at ye
 
 > Board holdings in `docs/data/claudebot-board-holdings.json` are explained: they never block the Dip desk or this desk, and the bot never trades them.
 
-**Board order 2026-11-11** ("Live: cheap-stock + index", chosen when asked whether to skip the 30-paper-trade
-rule): the desk trades two rules with real money, one option at a time, inside the governor's caps ($50 and
-43% of the account). (1) cheap-stock call: a scan-list name at $25 or less, the call within 3% of the price
-about 30 days out; (2) index call: SPY, QQQ or IWM, the closest-to-the-price call about 45 days out. Buys only
-at any run 8:40-14:59 CT (board 2026-11-11). The exit follows the STOCK at any run (5% below where it was at entry;
-back above its 5-day average; day 10; 5 days before expiry). There is NO resting take-profit
-order and no premium stop: the most a trade can lose is what was paid. The evidence is thin and there are no
-paper trades (optbuy_config.json `rules.*.evidence`); never widen a rule, a cap or the budget.
+**Current terms (board 2026-12-12: switched back on with the 2026-11-20 terms; `optbuy_config.json` decides,
+this text only describes it; corrected 2026-12-20, it still described the retired 2026-11-11 terms):** the
+cheap-stock rule only (a scan-list name at $25 or less, the call within 3% of the price about 30 days out; the
+index rule is off). One option at a time, at most $25 of premium and 40% of the account; no new buys while the
+account is under $60. Buys at any run 8:40-14:59 CT. Exits, whichever comes first: the **resting GTC take-profit at
++10%** that the planner asks for with `place_tp` right after the buy ("when it gets profit we sell, we don't hold");
+a **premium stop at -30%**; and the stock rules at any run 8:40-14:59 CT (5% below where it was at entry; back above
+its 5-day average; day 10; 5 days before expiry). The evidence is research only (`rules.*.evidence`); never widen a
+rule, a cap or the budget.
 
 Rules: `claudebot/optbuy_bot.py` + `claudebot/optbuy_config.json`. Ledger:
 `docs/data/claudebot-optbuy-ledger.json`. Reuse `/tmp/dfacts.json` (same `symbols` data), then
@@ -367,9 +367,10 @@ Rules: `claudebot/optbuy_bot.py` + `claudebot/optbuy_config.json`. Ledger:
 | `need_position` | for EVERY id in `ids`: `optHeldById[id]` = its quantity in get_option_positions(nonzero=true) (0 if absent); `optQuotes[id]` = {bid, ask} from one get_option_quotes call; `tpOrders[id]` = {id, price} of any open sell-to-close order on it (get_option_orders state queued/confirmed), omit if none; re-plan |
 | `buy` | Profitability Gatekeeper first, with the numbers FROM THE BUY ACTION: `python3 claudebot/gatekeeper.py '{"candidate": {"ask": <ask>, "bid": <bid>, "forecastUsd": <forecastUsd>}, "accountValue": <V>, "strategyId": "<strategyId>", "holdMinutes": <holdMinutes>, "live": true}'`; pass its JSON verdict as `gatekeeper` in the governor check (desk optbuy, side buy, usd = limitPrice x 100), which must ALLOW; then review_option_order (one leg: option_id id, side buy, position_effect open; type limit, price limitPrice, quantity "1", gfd), then place_option_order with a fresh UUID ref_id. Poll ~every 30s up to 3 min; if unfilled, cancel and place once more at maxPrice, wait 3 min; still unfilled: cancel and log "no fill". Filled: `optbuy_bot.py open --json '<the whole buy action JSON>' --price <average fill price>`, then re-plan. |
 | `cancel_order` | cancel_option_order(orderId) (a leftover resting order of the bot's own; pre-authorized); confirm cancelled; re-plan |
+| `place_tp` | Options-buying desk, board 2026-11-20 (terms back on 2026-12-12) "when it gets profit we sell": governor check (desk optbuy, side sell) must ALLOW; review_option_order then place_option_order: one leg (id, side sell, position_effect close), type limit, price limitPrice, quantity "1", time_in_force **gtc**, fresh UUID ref_id. Confirm it is resting (state confirmed/queued), then re-plan. When it fills, the next run sees the option gone and records it via `record_broker_close` (the fill price is the take-profit price). |
 | `sell` | governor check (desk optbuy, side sell) must ALLOW; then one leg (id, side sell, position_effect close), type limit, price limitPrice, quantity "1", gfd. Poll up to 2 min; if unfilled, cancel and re-place $0.01 lower, up to 3 times (never below $0.01). Filled: `optbuy_bot.py close --id <id from the sell action> --price <fill> --reason "<reason>"`. If it could not be sold, follow section 4 (tell the board; a blocked sell is urgent). |
 | `record_broker_close` | find the filled sell-to-close for that id in get_option_orders(state filled) and run `close --id <id> --price <its price> --reason "closed at broker"` |
 | `none` | `optbuy_bot.py log --action hold --detail "<reason>"` (skip when "market closed") |
-Board 2026-11-11: up to 3 options at once (each at most $25, all together at most 65% of the account, never two on the same stock; the planner and governor enforce it). Never buy more than quantity 1, never sell options you didn't buy, never place a resting take-profit. Universe = the planner's two rules only: SPY, QQQ, IWM, and `scanUniverse` names priced $25 or less; never buy an option the planner did not return.
+One option at a time (`risk.maxOpenPositions`; the planner and governor enforce it), never two on the same stock. Never buy more than quantity 1, never sell options you didn't buy, and the only resting order is the planner's own `place_tp`. Universe = the planner's enabled rules only (today: `scanUniverse` names priced $25 or less); never buy an option the planner did not return.
 While options are held, finish with `python3 claudebot/optbuy_bot.py mark /tmp/dfacts.json` (uses `optQuotes`) so the site can show what was made today.
 Add `docs/data/claudebot-optbuy-ledger.json` to the same commit.
