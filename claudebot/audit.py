@@ -73,6 +73,19 @@ class Report:
         return self.r
 
 
+def feed_current(last, now):
+    """(ok, detail) for a once-per-session research feed whose newest session is `last` (YYYY-MM-DD).
+    Behind by 2+ sessions, or by 1 while the market is open (the next session is using it), is a warning."""
+    import mktcal
+    want = mktcal.last_finished_session(now)
+    if not last:
+        return False, f"nothing recorded yet (latest finished session {want})"
+    from datetime import date as _date
+    lag = mktcal.trading_days_between(_date.fromisoformat(last), _date.fromisoformat(want))
+    ok = lag == 0 or (lag == 1 and not mktcal.market_open(now))
+    return ok, f"newest session {last}" + ("" if lag == 0 else f", {lag} finished session{'s' if lag > 1 else ''} behind")
+
+
 def run(now=None):
     now = now or datetime.now(timezone.utc)
     sig = load(D("docs", "data", "claudebot-signal.json"), {})
@@ -375,6 +388,14 @@ def run(now=None):
     horizon = (now + timedelta(days=30)).date().isoformat()
     t.check("planner", "Event calendar covers the next 30 days", bool(dates) and dates[-1] >= horizon,
             f"last listed event day {dates[-1] if dates else 'none'}" + ("" if dates and dates[-1] >= horizon else " (add the next events)"), level="warn")
+    # CEO 2026-12-20: research feeds that went quiet without failing (the market-wide lab recorded nothing from
+    # 2026-12-04 to 12-13 while every run was green). The full-speed paper test trades the top list every morning.
+    wide = load(D("docs", "data", "claudebot-daytrade-wide.json"), {})
+    tpr = load(D("docs", "data", "claudebot-top-pick-research.json"), {})
+    for name, last in (("Market-wide lab has the latest session", max(wide.get("days") or [""])),
+                       ("Fast-paper top list is current", (tpr.get("liveTopList") or {}).get("asOf") or "")):
+        ok, detail = feed_current(last, now)
+        t.check("planner", name, ok, detail, level="warn")
     reports.append(t.done())
 
     # ---------------- CEO summary

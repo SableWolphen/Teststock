@@ -115,3 +115,18 @@ assert edge_guard(loss10, [{**pos, "enteredAt": "2027-01-05T15:00:00Z"}], enable
 assert edge_guard([et(i, 1.5 if i % 2 else -1) for i in range(10)] + [et(12, 1)]) == ("pass", None)    # PF 1.5: stays live
 assert edge_guard([et(i, -1, "down3") for i in range(10)] + [et(12, 1)])[0] == "pass"                  # other rule's losses do not count
 print("edge rollback audit ok")
+
+# CEO 2026-12-20: research feeds that go quiet while every run stays green are flagged (warn only)
+from datetime import datetime as _dt, timezone as _tz
+_u = lambda s: _dt.fromisoformat(s).replace(tzinfo=_tz.utc)
+assert au.feed_current("2026-12-18", _u("2026-12-20T15:00"))[0]                 # weekend: Friday is the latest
+assert au.feed_current("2026-12-18", _u("2026-12-21T12:00"))[0]                 # Monday pre-open: still Friday
+assert au.feed_current("2026-12-18", _u("2026-12-21T22:00"))[0]                 # Monday after close: 1 behind, market shut
+assert not au.feed_current("2026-12-17", _u("2026-12-21T15:00"))[0]             # Monday open on Thursday's list
+assert not au.feed_current("2026-12-17", _u("2026-12-22T12:00"))[0]             # 2 sessions behind
+assert not au.feed_current("", _u("2026-12-21T12:00"))[0]
+assert au.feed_current("2026-12-24", _u("2026-12-28T12:00"))[0]                 # over Christmas
+cs = [x for r in au.run()["reports"] for x in r["checks"]]
+assert {"Market-wide lab has the latest session", "Fast-paper top list is current"} <= {x["check"] for x in cs}
+assert all(x["status"] in ("pass", "warn") for x in cs if x["check"] in ("Market-wide lab has the latest session", "Fast-paper top list is current"))
+print("feed freshness audit ok")
