@@ -27,6 +27,11 @@ Right after cloning, read `docs/data/claudebot-gate.json` (written every 5 min i
 `.github/workflows/claudebot-market-loop.yml`, which replays the Dip desk's exact rules on fresh prices).
 - If `needed` is false AND `freshUntil` is later than now: STOP. No Robinhood calls, no other
   parts, no commit, no message. (GitHub already ran the paper desks, audit inputs and research.)
+- Smarter gate (board 2026-12-20): a held Dip position no longer makes every run a full run. The gate asks
+  for one at the opening check (8:30-9:05 CT), the closing check (the 2:44 run; 11:14 on a noon early close),
+  when a holding is within 0.3% of its sell level or stop, on its time-limit day, or when any planner sell
+  is due. A buy signal the last full run already passed on (no free cash, no option fits) waits up to 2
+  hours before it is checked again (`waiting` in the gate file); new signals are checked at once.
 - Otherwise (`needed` true, or the file is missing/stale): do the full run below. Robinhood is the
   authority: re-check everything live; the gate only decides whether to look.
 - If the file is stale (`freshUntil` passed) during market hours (8:30 CT to the close, trading days only; see `claudebot/mktcal.py`), GitHub's
