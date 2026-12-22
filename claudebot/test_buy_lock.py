@@ -12,6 +12,7 @@ assert not buy_lock.locked()          # another denial is not the lock
 governor.check = real
 
 cfg = dip_bot.load(dip_bot.CONFIG)
+dip_bot.optbuy_waiting = lambda: False      # independent of whether the options desk is switched on
 NOW = "2026-12-22T17:30:00Z"
 up = [100 + i * 0.1 for i in range(250)]
 def facts(bp, sig=True, held=None):
@@ -23,8 +24,8 @@ def facts(bp, sig=True, held=None):
     return {"now": NOW, "marketOpen": True, "accountValue": 66.0, "buyingPower": bp, "symbols": s}
 park = {"positions": [], "trades": [], "park": {"symbol": "VOO", "qty": 0.05, "costUsd": 30, "avgPrice": 600}}
 do = lambda f, led, lock: dip_bot.plan(f, cfg, led, {}, lock)["actions"][0]["do"]
-assert do(facts(20), park, False) == "sell_park"
-assert do(facts(20), park, True) == "none"                            # the bug: VOO sold for a buy that is denied
+assert do(facts(10), park, False) == "sell_park"
+assert do(facts(10), park, True) == "none"                            # the bug: VOO sold for a buy that is denied
 assert do(facts(60), park, False) == "buy" and do(facts(60), park, True) == "none"
 stop = {"positions": [{"symbol": "XLP", "entryPrice": 87.0, "usd": 16.0, "rule": "double7", "enteredAt": "2026-12-21T14:47:00Z"}], "trades": []}
 low = {"XLP": {"price": 80.0, "closes": up, "heldQty": 0.2}}
