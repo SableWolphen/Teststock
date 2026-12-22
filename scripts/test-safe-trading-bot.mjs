@@ -7,7 +7,9 @@ const scan=(reader,options={})=>rawScan(reader,{...options,inputs:options.inputs
 const now=Date.parse('2026-10-16T16:00:00Z'),t=new Date(now).toISOString();
 const snap=()=>({latestQuote:{bp:99.9,ap:100,bs:10,as:10,t},latestTrade:{p:100,t},prevDailyBar:{c:98,v:1000000,t}});
 const account=()=>({source:'robinhood',reconciled:true,uncertainOrders:false,asOf:t,equityCents:1000000,settledCashCents:100000,cashBuyingPowerCents:80000,pendingBuyCommitmentsCents:20000,openRiskCents:0,exposureSymbols:[],dailyLoss:{asOf:t,sessionDate:'2026-10-16',grossRealizedLossCents:0,unrealizedLossCents:0},dailyLossState:{version:1,sessionDate:'2026-10-16',halted:false,peakLossCents:0,grossRealizedLossCents:0,updatedAt:t}});
-const candidate=(symbol='AAPL',asset='stock',ask=100)=>({symbol,asset,ask,status:'WATCH'});
+const candidate=(symbol='AAPL',asset='stock',ask=100)=>({symbol,asset,ask,status:'WATCH',
+ feed:{stock:'iex',option:'indicative',crypto:'alpaca-us'}[asset],spread:.01,
+ quoteAsOf:t,signal:{confirmed:true,barAsOf:t},liveEligible:false});
 test('fresh stock remains research only',()=>{const c=inspectCandidate('AAPL',snap(),'stock',now);assert.equal(c.status,'WATCH');assert.equal(c.liveEligible,false);assert.equal(c.bid,99.9);});
 
 test('scanner retains authoritative close and raw stock bid for paper observation',async()=>{
@@ -34,8 +36,8 @@ for(const [name,patch] of [['missing',null],['stale',{asOf:'2020-01-01'}],['unse
  assert.equal(planSettledCash([candidate()],patch===null?null:{...account(),...patch},now).proposals.length,0);
 });
 test('options risk entire premium including buffer',()=>{
- const p=planSettledCash([candidate('OPT','option',0.5)],account(),now).proposals[0];assert.ok(p.quantity>0);assert.equal(p.riskCents,p.costCents);assert.ok(p.riskCents<=10000);
- assert.equal(planSettledCash([candidate('OPT','option',100)],account(),now).proposals.length,0);
+ const p=planSettledCash([candidate('SPY261218C00500000','option',0.5)],account(),now).proposals[0];assert.ok(p.quantity>0);assert.equal(p.riskCents,p.costCents);assert.ok(p.riskCents<=10000);
+ assert.equal(planSettledCash([candidate('SPY261218C00500000','option',100)],account(),now).proposals.length,0);
 });
 test('GET allowlist, redirects and credential privacy',async()=>{
  const calls=[];const r=new ResearchReader({key:'test-key',secret:'test-secret',transport:async(url,options)=>{calls.push({url,options});return {ok:true,json:async()=>({})};}});
@@ -82,9 +84,58 @@ test('network retries bounded to three and redact thrown messages',async()=>{
 test('cash and heat invariants across many budgets',()=>{
  for(let n=1;n<=200;n++) {
    const a={...account(),settledCashCents:n*137,pendingBuyCommitmentsCents:n*11,openRiskCents:n*71};
-   const p=planSettledCash([candidate('A','stock',n/10),candidate('B','option',n/100),candidate('C','crypto',n/3)],a,now);
+   const p=planSettledCash([candidate('A','stock',n/10),candidate('B261218P00010000','option',n/100),candidate('C/USD','crypto',n/3)],a,now);
    assert.ok(p.proposals.reduce((v,c)=>v+c.costCents,0)<=Math.max(0,Math.min(a.settledCashCents,a.cashBuyingPowerCents)-a.pendingBuyCommitmentsCents));
    assert.ok(p.proposals.reduce((v,c)=>v+c.riskCents,0)+a.openRiskCents<=50000);
    assert.ok(p.proposals.every(c=>c.riskCents<=10000&&Number.isSafeInteger(c.quantity)));
  }
+});
+
+test('small account shares peak loss headroom across open risk and the entire batch',()=>{
+ const a={...account(),equityCents:10000,settledCashCents:10000,cashBuyingPowerCents:20000,
+   pendingBuyCommitmentsCents:500,openRiskCents:20};
+ a.dailyLossState.peakLossCents=473;
+ const picks=[candidate('A','stock',1),candidate('B','stock',1)];
+ const plan=planSettledCash(picks,a,now);
+ assert.equal(plan.proposals.length,1);
+ assert.equal(plan.proposals[0].quantity,1);
+ assert.equal(plan.proposals[0].riskCents,4);
+ assert.equal(plan.remainingRiskCents,3);
+ assert.equal(plan.remainingCashCents,9399);
+ a.dailyLoss.unrealizedLossCents=480;
+ const full=planSettledCash(picks,a,now);
+ assert.ok(full.blockers.includes('NO_RISK_BUDGET'));
+ assert.deepEqual(full.proposals,[]);
+});
+
+test('stale, future, incomplete and mismatched candidates cannot consume a cash slot',()=>{
+ const stale=new Date(now-120001).toISOString();
+ for(const patch of [{quoteAsOf:stale},{quoteAsOf:new Date(now+1).toISOString()},
+   {signal:{confirmed:true,barAsOf:stale}},{signal:{confirmed:false,barAsOf:t}},
+   {feed:'indicative'},{liveEligible:true},{spread:.01501},{symbol:' '},{asset:'future'}]){
+   const result=planSettledCash([null,{...candidate(),...patch},candidate('MSFT')],account(),now);
+   assert.deepEqual(result.proposals.map(p=>p.symbol),['MSFT']);
+ }
+ assert.deepEqual(planSettledCash([candidate()],account(),now,{maxSpreadBps:99}).proposals,[]);
+ assert.deepEqual(planSettledCash(null,account(),now).blockers,['INVALID_CANDIDATES']);
+});
+
+test('option contracts and shares share one exposure slot in both directions',()=>{
+ const call=candidate('AAPL261218C00100000','option',.1);
+ const put=candidate('AAPL261218P00100000','option',.1);
+ for(const exposure of [' aapl ',call.symbol,put.symbol]){
+   assert.deepEqual(planSettledCash([candidate(),call,put],{...account(),exposureSymbols:[exposure]},now).proposals,[]);
+ }
+ for(const picks of [[candidate(),call,put],[call,put,candidate()]]){
+   assert.deepEqual(planSettledCash(picks,account(),now).proposals.map(p=>p.symbol),[picks[0].symbol]);
+ }
+ assert.deepEqual(planSettledCash([candidate()],{...account(),exposureSymbols:['']},now).blockers,['INVALID_ACCOUNT']);
+});
+
+test('lower daily cap and pending reservations constrain plans independently',()=>{
+ const a=account();
+ const plan=planSettledCash([candidate('X','stock',1)],a,now,{dailyLossLimitCents:8});
+ assert.equal(plan.proposals[0].riskCents,8);
+ a.pendingBuyCommitmentsCents=a.cashBuyingPowerCents;
+ assert.ok(planSettledCash([candidate()],a,now).blockers.includes('NO_SETTLED_CASH_AVAILABLE'));
 });

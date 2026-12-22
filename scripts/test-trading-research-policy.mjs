@@ -17,6 +17,7 @@ const state=()=>({version:1,sessionDate:'2026-10-16',halted:false,peakLossCents:
 async function workspace(fn){await fs.mkdir('work',{recursive:true});const dir=await fs.mkdtemp(path.resolve('work/policy-test-'));try{return await fn(dir);}finally{assert.ok(dir.startsWith(path.resolve('work')+path.sep));await fs.rm(dir,{recursive:true,force:true});}}
 test('strategy validates ceilings, no unsafe URLs or unknown keys',()=>{
  assert.equal(strategyConfig({}).dailyLossLimitCents,8000);
+ assert.equal(strategyConfig({dailyLossLimitCents:99999}).dailyLossLimitCents,8000);
  for(const c of [{maxSpreadBps:151},{concurrency:10},{maxStockSymbols:10001},{maxRequests:0},{dailyLossLimitCents:null},{endpoint:'https://evil'}])assert.throws(()=>strategyConfig(c));
 });
 test('1.5% midpoint spread boundary applies to every asset',()=>{
@@ -135,4 +136,28 @@ test('failed scan publication cannot bypass fresh-report validation or macro gat
  assert.match(w,/if: always\(\) && \(needs.scan.result == 'success' \|\| needs.scan.result == 'failure'\)/);
  const packet=researchPacket({mode:'RESEARCH_ONLY',liveOrdersEnabled:false,generatedAt:t,lanes:{session:'OPEN',stock:'COMPLETE',option:'COMPLETE',crypto:'COMPLETE'},candidates:[]},now);
  assert.equal(packet.macroStatus,'UNVERIFIED');assert.equal(packet.dataHealth,'DEGRADED');assert.deepEqual(packet.candidates,[]);
+});
+
+test('persisted loss halt uses equity cap even after recovery and equity growth',async context=>{
+ const dir=await fs.mkdtemp(path.join((await import('node:os')).tmpdir(),'loss-limit-'));
+ context.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'state.json');
+ await fs.writeFile(file,JSON.stringify(state()));
+ const a={...account(),equityCents:10000};
+ a.dailyLoss.grossRealizedLossCents=0;
+ a.dailyLoss.unrealizedLossCents=500;
+ const hit=await updateDailyLossGuard(file,a,8000,now);
+ assert.equal(hit.reason,'DAILY_LOSS_LIMIT');
+ assert.equal(hit.state.limitCents,500);
+ a.dailyLoss.unrealizedLossCents=0;
+ a.equityCents=20000;
+ assert.equal((await updateDailyLossGuard(file,a,8000,now)).reason,'DAILY_LOSS_LIMIT');
+});
+
+test('fixed ceiling cannot be raised and a mismatched session cannot reset the latch',()=>{
+ const a={...account(),equityCents:1000000};
+ a.dailyLoss.unrealizedLossCents=5000;
+ assert.equal(evaluateDailyLoss(a,state(),99999,now).reason,'DAILY_LOSS_LIMIT');
+ assert.equal(evaluateDailyLoss(a,{...state(),sessionDate:'2026-10-15',halted:true},8000,now).reason,'DAILY_STATE_UNAVAILABLE');
+ assert.equal(evaluateDailyLoss({...a,equityCents:0},state(),8000,now).allowed,false);
 });
