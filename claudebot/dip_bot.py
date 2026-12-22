@@ -273,13 +273,16 @@ def _plan(facts, cfg, led):
 
 
 
-def plan(facts, cfg, led, risk_state=None):
+def plan(facts, cfg, led, risk_state=None, buys_locked=False):
     """Loss limits (board 2026-12-11): while the governor's daily loss limit or loss brake is on, the
     planner proposes no new dip or park buys (and so never sells the park to fund a buy that would be
     denied). Exits are unaffected. The live `plan` command passes docs/data/claudebot-risk-state.json;
     callers that pass no risk_state (paper desks, research) are not braked."""
     res = _plan_park(facts, cfg, led)
     a = res["actions"][0]
+    if buys_locked and a.get("do") in ("buy", "buy_park", "sell_park"):
+        # 2026-12-22: the governor denies every buy while live admission is locked, so never sell the park for one
+        return {"actions": [{"do": "none", "reason": "live buys are locked by the risk governor (exits still run)"}]}
     if risk_state is not None and a.get("do") in ("buy", "buy_park", "sell_park"):
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import governor
@@ -349,7 +352,8 @@ def main(argv=None):
     if a.cmd == "plan":
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import governor
-        print(json.dumps(plan(load(a.facts), cfg, led, governor.load(governor.STATE_FILE, {}) or {}), indent=1)); return 0
+        import buy_lock
+        print(json.dumps(plan(load(a.facts), cfg, led, governor.load(governor.STATE_FILE, {}) or {}, buy_lock.locked()), indent=1)); return 0
     ps = positions(led)
     if a.cmd in ("park-open", "park-close"):
         psym = cfg["risk"]["park"]["symbol"]; P = led.get("park")
