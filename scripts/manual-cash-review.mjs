@@ -27,3 +27,4 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   try { console.log(JSON.stringify(reviewManualCashBuy(JSON.parse(fs.readFileSync(0,'utf8'))))); }
   catch { console.log(JSON.stringify({status:'NO_TRADE',reason:'Expected a valid local JSON cash review',brokerWrite:false})); process.exitCode=1; }
 }
+

@@ -78,6 +78,25 @@ def candles(sym: str, bars: int) -> tuple[list[dict], str]:
     return rows, "kraken"
 
 
+def daily_trend(sym: str, sma: int, now: datetime) -> dict | None:
+    """Last COMPLETED UTC day's close vs its `sma`-day average (Coinbase daily candles). None if unavailable."""
+    try:
+        end = int(now.timestamp()) // 86400 * 86400
+        start = end - (sma + 10) * 86400
+        rows = http_json(f"https://api.exchange.coinbase.com/products/{sym}-USD/candles?granularity=86400"
+                         f"&start={datetime.fromtimestamp(start, timezone.utc).isoformat()}&end={datetime.fromtimestamp(end, timezone.utc).isoformat()}")
+        days = sorted((int(r[0]), float(r[4])) for r in rows if int(r[0]) + 86400 <= now.timestamp())
+        if len(days) < sma:
+            return None
+        closes = [c for _, c in days[-sma:]]
+        avg = sum(closes) / sma
+        return dict(day=datetime.fromtimestamp(days[-1][0], timezone.utc).date().isoformat(), close=round(closes[-1], 6),
+                    avg=round(avg, 6), above=closes[-1] > avg, closeVsAvgPct=round(100 * (closes[-1] / avg - 1), 2), sma=sma)
+    except Exception as e:  # noqa: BLE001
+        print(f"daily trend {sym} failed: {e}", file=sys.stderr)
+        return None
+
+
 # ---------------------------------------------------------------- indicators
 def ema(vals: list[float], n: int) -> list[float]:
     k = 2 / (n + 1)
@@ -239,6 +258,8 @@ def main() -> int:
 
     regime_off_now = btc_risk_off(len(btc_rows) - 1)
 
+    tcfg = cfg.get("trend") or {}
+    trend_syms = set(tcfg.get("symbols") or []) | set(tcfg.get("watch") or [])
     coins, all_trades = [], []
     for sym, (rows, src, ind) in data.items():
         i = len(rows) - 1
@@ -276,6 +297,7 @@ def main() -> int:
             closes48h=[round(x, 6) for x in ind["c"][-48:]],
             edgeOk=edge_ok,
             backtest=bts,
+            dailyTrend=daily_trend(sym, int(tcfg.get("sma", 50)), now) if sym in trend_syms else None,
         ))
 
     coins.sort(key=lambda x: (x["setup"], x["score"]), reverse=True)

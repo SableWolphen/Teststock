@@ -16,7 +16,6 @@ test('stock rotation never blocks exits and does not force a replacement trade',
   assert.match(rules,/cash\/no-trade remains valid/i);
 });
 
-test('paper executor does not load historical live stock rotation instructions',()=>{
-  assert.doesNotMatch(executor,/chatgpt-stock-rotation-rules\.md/);
-  assert.match(executor,/LIVE_DISABLED/);
+test('live ChatGPT executor loads the stock rotation guard',()=>{
+  assert.match(executor,/chatgpt-stock-rotation-rules\.md/);
 });

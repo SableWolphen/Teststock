@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Trade Review · Teststock HQ</title>
-<meta name="description" content="Every real ClaudeBot trade on a chart (where it bought, where it sold, why) and a monthly scorecard of which strategies make or lose money.">
+<meta name="description" content="Review simulated day trades, the impact of costs, and unverified ledger entries. No broker connection.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -19,7 +19,7 @@ a{color:var(--accent)}
 h1{font-size:22px;margin:0}
 h2{font-size:16px;margin:28px 0 4px}
 .sub{color:var(--muted);font-size:13px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;margin:16px 0}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .kpi b{display:block;font-family:var(--mono);font-size:20px;margin-top:2px}
 .kpi span{color:var(--muted);font-size:12px}
@@ -32,7 +32,7 @@ table.hm{border-collapse:collapse;width:100%;min-width:520px;font-size:13px}
 .hm td.cell{font-family:var(--mono);font-size:12.5px}
 .tag{display:inline-block;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 6px;margin-right:6px;vertical-align:1px}
 .tag.real{background:rgba(124,120,255,.18);color:#b9b6ff}.tag.paper{background:#232836;color:var(--muted)}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-top:10px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px;margin-top:10px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:0}
 .card .hd{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .card .hd b{font-size:15px}
@@ -46,6 +46,27 @@ table.hm{border-collapse:collapse;width:100%;min-width:520px;font-size:13px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .empty{color:var(--muted);padding:16px;border:1px dashed var(--line);border-radius:12px}
+.wrap{overflow-wrap:anywhere}
+.checks{display:grid;gap:8px;margin-top:12px}
+.check{display:grid;grid-template-columns:1.6fr repeat(3,1fr);align-items:center;gap:12px}
+.check small,.check span{display:block;color:#adb5c5;font-size:12px}
+.check strong{font-family:var(--mono);font-size:16px}
+.check h3{font-size:14px;margin:0}
+.check p{grid-column:1/-1;margin:0;font-size:13px;color:var(--warn)}
+.warn{color:var(--warn)}
+#summary{margin:6px 0;font-weight:600}
+#coverage{border-left:3px solid var(--warn);padding:5px 0 5px 10px;margin:12px 0}
+#coverage p{margin:0 0 4px}
+#coverage p:last-child{margin-bottom:0}
+summary{cursor:pointer;padding:12px 0;color:#bbc1fe}
+.hmwrap:focus-visible,summary:focus-visible{outline:2px solid var(--warn)}
+@media(max-width:660px){
+  .check{grid-template-columns:repeat(3,1fr);gap:8px}
+  .check header{grid-column:1/-1}
+  .check span{min-height:2.9em}
+  .check>div{display:flex;flex-direction:column;justify-content:space-between;height:100%}
+  .check strong{font-size:14px}
+}
 </style>
 </head>
 <body>
@@ -54,28 +75,43 @@ table.hm{border-collapse:collapse;width:100%;min-width:520px;font-size:13px}
     <a class="back" href="index.html">← Office</a>
     <div>
       <h1>Trade Review</h1>
-      <div class="sub">Every real trade on a chart, and which strategies are earning their keep. Display only: nothing here places orders.</div>
+      <div class="sub">Read-only. This page can’t confirm orders, fills or account profit. Check Robinhood for those records.</div>
     </div>
   </div>
 
-  <div class="kpis" id="kpis"></div>
+  <section aria-labelledby="paper-title">
+    <h2 id="paper-title">Would the paper gains hold up?</h2>
+    <div class="sub">Each trade uses a simulated $25. Trades can overlap, so these totals aren’t returns on one $25 account.</div>
+    <div id="summary" role="status">Checking the replay…</div>
+    <div class="note" id="replaytime"></div>
+    <aside id="coverage" class="sub" aria-label="Price data coverage" hidden></aside>
+    <div class="checks" id="checks"></div>
+    <details><summary>How the two checks work</summary>
+      <div class="sub">The replay includes 0.03% in modeled costs on each side. The first check drops the entire best trading day at those costs. The second keeps every trade but recalculates from entry and exit prices at 0.20% each way. These are separate scenarios against a $0 no-trade baseline, not forecasts. A dash means there isn’t enough data.</div>
+      <p class="sub">To verify coverage, we’d need the market hours for each date, including early closes, plus a record of which funds had a prior close and usable five-minute prices through the planned exit. The published file doesn’t record those checks.</p>
+    </details>
+  </section>
 
   <h2>Monthly scorecard</h2>
-  <div class="sub">Profit or loss per strategy per month. <span class="tag real">REAL</span> is your money; <span class="tag paper">PAPER</span> is a free test with pretend money. Hover or tap a box for trades and wins.</div>
-  <div class="hmwrap" style="margin-top:10px"><table class="hm" id="hm"></table></div>
+  <div class="sub"><span class="tag paper">PAPER</span> Simulation. <span class="tag real">LEDGER</span> Unverified record, not a broker statement. A dot means no entries for that month.</div>
   <div class="note" id="hmnote"></div>
+  <div class="hmwrap" tabindex="0" role="region" aria-label="Monthly results, scroll horizontally for totals" style="margin-top:10px"><table class="hm" id="hm"></table></div>
+  <div class="note" id="reviewtime"></div>
 
-  <h2>Real trades, one by one</h2>
-  <div class="sub">The line is the fund's daily closing price. <span class="up">●</span> where the bot bought, <span class="down">●</span>/<span class="up">●</span> where it sold (red = loss, green = profit), dashed line = the 5% stop on share trades.</div>
+  <h2>Ledger entries · unverified</h2>
+  <div class="sub">These public records can be incomplete. Charts show daily closing prices and the dates listed in the ledger. A dashed line marks a hypothetical 5% drop, not a confirmed stop order.</div>
+  <div class="kpis" id="kpis"></div>
   <div class="cards" id="cards"></div>
-  <div class="note" id="note"></div>
+  <p class="note">This page checks the published files every two minutes while visible. A newer file doesn’t necessarily mean a new trade.</p>
 </div>
-<script>
+<script type="module">
+import { paperReplay, monthlyReview } from './review-evidence.mjs?v=coverage1';
 const $ = s => document.querySelector(s);
-const usd = v => (v < 0 ? "−$" : "+$") + Math.abs(v).toFixed(2);
+const dollars = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', signDisplay:'exceptZero'});
+const usd = v => Number.isFinite(v) ? dollars.format(v).replace('-', '−') : '—';
 const cls = v => v > 0 ? "up" : v < 0 ? "down" : "muted";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const fmtDay = s => s ? new Date(s).toLocaleDateString(undefined, {month: "short", day: "numeric"}) : "";
+const fmtDay = s => s ? new Date(s).toLocaleDateString(undefined, {month: "short", day: "numeric", timeZone:"UTC"}) : "";
 const monthName = m => new Date(m + "-15").toLocaleDateString(undefined, {month: "short", year: "numeric"});
 
 function cellColor(v, max) {
@@ -84,13 +120,14 @@ function cellColor(v, max) {
   return v > 0 ? `rgba(61,220,132,${a})` : `rgba(255,92,108,${a})`;
 }
 
-function heatmap(h) {
-  if (!h.rows.length) { $("#hm").outerHTML = '<div class="empty">No closed trades yet.</div>'; return; }
+function heatmap(rows) {
+  const h = { rows, months: [...new Set(rows.flatMap(r => Object.keys(r.months)))].sort() };
+  if (!h.rows.length) { $("#hm").innerHTML = '<caption>No monthly results available.</caption>'; return; }
   const max = Math.max(...h.rows.flatMap(r => Object.values(r.months).map(c => Math.abs(c.pnlUsd))));
   let html = "<thead><tr><th>Strategy</th>" + h.months.map(m => `<th>${monthName(m)}</th>`).join("") + "<th>Total</th><th>Wins</th></tr></thead><tbody>";
   for (const r of h.rows) {
     const nm = r.name.replace(/^(Real|Paper): /, "");
-    html += `<tr><td><span class="tag ${r.money}">${r.money === "real" ? "REAL" : "PAPER"}</span>${esc(nm)}</td>`;
+    html += `<tr><td><span class="tag ${r.money}">${r.money === "real" ? "LEDGER" : "PAPER"}</span>${esc(nm)}</td>`;
     for (const m of h.months) {
       const c = r.months[m];
       html += c ? `<td class="cell" style="background:${cellColor(c.pnlUsd, max)}" title="${c.trades} trades, ${c.wins} wins">${usd(c.pnlUsd)}</td>` : `<td class="cell muted">·</td>`;
@@ -102,61 +139,138 @@ function heatmap(h) {
 
 function chart(t) {
   const bars = t.bars || [];
-  if (bars.length < 2) return '<div class="note">Price chart appears after the next daily refresh.</div>';
+  const unavailable = '<div class="note">Price chart unavailable for these dates.</div>';
+  if (!Array.isArray(bars) || bars.length < 2 || !bars.every((b, i) => Array.isArray(b) &&
+      /^\d{4}-\d\d-\d\d$/.test(b[0]) && Number.isFinite(b[1]) && (!i || b[0] > bars[i-1][0]))) return unavailable;
   const W = 600, H = 230, P = 30;
   const a = t.entered.slice(0, 10), b = t.exited.slice(0, 10);
   const share = t.kind === "shares";
   const ys = bars.map(x => x[1]);
+  if (share && (!Number.isFinite(t.entryPrice) || !Number.isFinite(t.exitPrice))) return unavailable;
   if (share) { ys.push(t.entryPrice, t.exitPrice, t.entryPrice * 0.95); }
   const lo = Math.min(...ys), hi = Math.max(...ys), pad = (hi - lo) * 0.08 || 1;
   const X = i => P + i * (W - 2 * P) / (bars.length - 1);
   const Y = v => H - P - (v - (lo - pad)) * (H - 2 * P) / ((hi + pad) - (lo - pad));
-  const ia = Math.max(0, bars.findIndex(x => x[0] >= a)), ibRaw = bars.findIndex(x => x[0] >= b);
-  const ib = ibRaw < 0 ? bars.length - 1 : ibRaw;
+  const ia = bars.findIndex(x => x[0] === a), ib = bars.findIndex(x => x[0] === b);
+  if (ia < 0 || ib < ia) return unavailable;
   const path = bars.map((x, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(x[1]).toFixed(1)).join(" ");
   const LX = x => Math.min(W - P - 45, Math.max(P + 45, x));
   const ea = share ? t.entryPrice : bars[ia][1], eb = share ? t.exitPrice : bars[ib][1];
   const win = t.pnlUsd > 0;
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t.symbol)} price around the trade">`;
   s += `<rect x="${X(ia)}" y="${P / 2}" width="${Math.max(2, X(ib) - X(ia))}" height="${H - P * 1.5}" fill="rgba(124,120,255,.10)"/>`;
-  if (share) s += `<line x1="${P}" x2="${W - P}" y1="${Y(t.entryPrice * 0.95)}" y2="${Y(t.entryPrice * 0.95)}" stroke="#ff5c6c" stroke-dasharray="4 4" stroke-width="1" opacity=".7"/><text x="${W - P}" y="${Y(t.entryPrice * 0.95) - 4}" fill="#ff5c6c" font-size="17" text-anchor="end">stop −5%</text>`;
+  if (share) s += `<line x1="${P}" x2="${W - P}" y1="${Y(t.entryPrice * 0.95)}" y2="${Y(t.entryPrice * 0.95)}" stroke="#ff5c6c" stroke-dasharray="4 4" stroke-width="1" opacity=".7"/><text x="${W - P}" y="${Y(t.entryPrice * 0.95) - 4}" fill="#ff5c6c" font-size="17" text-anchor="end">−5%</text>`;
   s += `<path d="${path}" fill="none" stroke="#c9cbe0" stroke-width="1.8"/>`;
   s += `<circle cx="${X(ia)}" cy="${Y(ea)}" r="8" fill="#3ddc84" stroke="#0a0c11" stroke-width="2"/>`;
   s += `<circle cx="${X(ib)}" cy="${Y(eb)}" r="8" fill="${win ? "#3ddc84" : "#ff5c6c"}" stroke="#0a0c11" stroke-width="2"/>`;
-  s += `<text x="${LX(X(ia))}" y="${Y(ea) + 24}" fill="#8a91a0" font-size="17" text-anchor="middle">buy ${fmtDay(t.entered)}</text>`;
-  s += `<text x="${LX(X(ib))}" y="${Y(eb) - 14}" fill="#8a91a0" font-size="17" text-anchor="middle">sell ${fmtDay(t.exited)}</text>`;
+  s += `<text x="${LX(X(ia))}" y="${Y(ea) + 24}" fill="#8a91a0" font-size="17" text-anchor="middle">in ${fmtDay(t.entered)}</text>`;
+  s += `<text x="${LX(X(ib))}" y="${Y(eb) - 14}" fill="#8a91a0" font-size="17" text-anchor="middle">out ${fmtDay(t.exited)}</text>`;
   s += `<text x="${P}" y="${H - 6}" fill="#5f6676" font-size="14">${bars[0][0]}</text><text x="${W - P}" y="${H - 6}" fill="#5f6676" font-size="14" text-anchor="end">${bars[bars.length - 1][0]}</text>`;
   return s + "</svg>";
 }
 
 function card(t) {
-  const price = v => v == null ? "—" : "$" + (+v).toFixed(v < 5 ? 2 : 2);
+  const price = v => Number.isFinite(v) ? "$" + v.toFixed(2) : "—";
   const what = t.kind === "option" ? "Option premium" : t.kind === "spread" ? "Credit / buy-back" : "Price";
   return `<div class="card">
     <div class="hd"><b>${esc(t.label)}${t.partial ? ' <span class="muted" style="font-size:12px">(part)</span>' : ""}</b><span class="pl ${cls(t.pnlUsd)}">${usd(t.pnlUsd)}</span></div>
-    <div class="meta">${esc(t.ruleName)} · ${esc(t.desk)} · held ${t.holdDays} days${t.returnPct != null ? ` · ${t.returnPct > 0 ? "+" : ""}${(+t.returnPct).toFixed(1)}%` : ""}</div>
+    <div class="meta">${esc(t.ruleName)} · ${esc(t.desk)} · held ${Number.isFinite(t.holdDays) ? t.holdDays : "—"} days${Number.isFinite(t.returnPct) ? ` · ${t.returnPct > 0 ? "+" : ""}${(+t.returnPct).toFixed(1)}%` : ""}</div>
     ${chart(t)}
-    <dl><dt>${what}</dt><dd>bought ${price(t.entryPrice)} → sold ${price(t.exitPrice)}</dd>
-    <dt>Why it sold</dt><dd>${esc(t.reason || "—")}</dd></dl>
+    <dl><dt>${what}</dt><dd>entry ${price(t.entryPrice)} → exit ${price(t.exitPrice)}</dd>
+    <dt>Exit note</dt><dd>${esc(t.reason || "—")}</dd></dl>
     <div class="why"><b>The rule:</b> ${esc(t.ruleWhy)}</div>
   </div>`;
 }
 
-fetch("data/claudebot-review.json?ts=" + Date.now()).then(r => r.json()).then(d => {
-  const rt = d.realTotals;
-  const best = d.heatmap.rows.filter(r => r.money === "real").sort((x, y) => y.totalUsd - x.totalUsd);
-  $("#kpis").innerHTML = [
-    ["Real trades closed", rt.trades, ""],
-    ["Won", `${rt.wins} of ${rt.trades}`, ""],
-    ["Real profit / loss", usd(rt.pnlUsd), cls(rt.pnlUsd)],
-    ["Best real strategy", best.length ? best[0].name.replace("Real: ", "") : "—", ""],
-    ["Worst real strategy", best.length ? best[best.length - 1].name.replace("Real: ", "") : "—", ""],
-  ].map(([k, v, c]) => `<div class="kpi"><span>${k}</span><b class="${c}" style="${String(v).length > 12 ? "font-size:14px;font-family:var(--sans)" : ""}">${esc(v)}</b></div>`).join("");
-  heatmap(d.heatmap);
-  $("#hmnote").textContent = "A strategy's month only means something after dozens of trades; one or two trades is mostly luck either way.";
-  $("#cards").innerHTML = d.trades.length ? d.trades.map(card).join("") : '<div class="empty">No real trades closed yet.</div>';
-  $("#note").textContent = d.note + " Updated " + new Date(d.generatedAt).toLocaleString() + ".";
-}).catch(() => { $("#cards").innerHTML = '<div class="empty">Couldn\'t load the review data. It refreshes after each trading day.</div>'; });
+function fileLabel(time) {
+  return time.label + (time.old ? ' · Over 48 hours old' : '');
+}
+
+function checkCard(r, last) {
+  const metric = (name, v) => `<div><span>${name}</span><strong class="${cls(v)}">${usd(v)}</strong></div>`;
+  const warning = r.totalUsd > 0 && r.withoutBest !== null && r.withoutBest <= 0
+    ? `The gain disappears without ${r.bestDay}.`
+    : r.totalUsd > 0 && r.stressed <= 0 ? 'Higher costs erase the gain.' : '';
+  return `<article class="card check">
+    <header><h3>${esc(r.name)}</h3><small>${r.trades} trades · ${r.active} of ${r.days} recorded days had trades${r.last !== last ? " · through " + r.last : ""}</small></header>
+    ${metric('Paper result', r.totalUsd)}${metric('Without best day', r.withoutBest)}${metric('Higher costs', r.stressed)}
+    ${warning ? '<p>' + warning + '</p>' : ''}
+  </article>`;
+}
+
+function render(paper, review) {
+  const rows = paper?.rows || [];
+  const n = rows.reduce((a, r) => a + r.trades, 0);
+  const tested = rows.filter(r => r.active > 1);
+  const held = tested.filter(r => r.totalUsd > 0 && r.withoutBest > 0 && r.stressed > 0);
+  $('#summary').textContent = !paper ? 'Day-trade replay missing or inconsistent. Checks unavailable.'
+    : !tested.length ? 'At least two trading days with entries are needed.'
+    : `${held.length} of ${tested.length} models were profitable in both checks.`;
+  $('#replaytime').textContent = paper ? `Last replay date: ${paper.last} · File: ${fileLabel(paper.time)}` : '';
+  const coverage = $('#coverage'), info = paper?.coverage;
+  coverage.hidden = !info;
+  coverage.replaceChildren();
+  if (info) {
+    const status = document.createElement('p'), title = document.createElement('strong');
+    title.textContent = 'Price coverage unverified. ';
+    status.append(title, `The replay lists ${info.recordedDays} dates but doesn’t say which funds had complete price data. Zero recorded trades could mean missing data.`);
+    coverage.append(status);
+    if (info.partialModelDays) {
+      const detail = document.createElement('p');
+      const n = info.partialModelDays;
+      detail.textContent = `At least one model is missing a replay record on ${n} of those dates.`;
+      coverage.append(detail);
+    }
+    if (info.knownMissingShortSession) {
+      const detail = document.createElement('p'), source = document.createElement('a');
+      source.href = 'https://www.nyse.com/trade/hours-calendars';
+      source.textContent = 'The shortened Nov. 27, 2026 session';
+      detail.append(source, ' is missing from this replay.');
+      coverage.append(detail);
+    }
+  }
+  $('#checks').innerHTML = rows.map(r => checkCard(r, paper.last)).join('');
+  $('#replaytime').classList.toggle('warn', !!paper?.time.old);
+  $('#hmnote').textContent = !paper ? 'Day-trade rows hidden until the replay can be checked.'
+    : `Day-trade rows rebuilt from ${n} replay entries.` + (review && n !== review.archivedCount
+      ? ` The monthly file lists ${review.archivedCount}. Only the replay is used for these rows.` : '');
+  heatmap([...rows.filter(r => r.trades).map(r => ({...r, name:'Day trade: ' + r.name})), ...(review?.rows || [])]);
+  $('#reviewtime').textContent = review ? 'Other rows and ledger: ' + fileLabel(review.time)
+    : 'Monthly file missing or inconsistent. Other rows and ledger totals hidden.';
+  $('#reviewtime').classList.toggle('warn', !!review?.time.old);
+  $('#kpis').innerHTML = review?.trades.length ? [
+    ["Ledger entries", review.trades.length, ""],
+    ["Positive entries", review.wins, ""],
+    ["Ledger result · unverified", usd(review.net), cls(review.net)],
+  ].map(([k, v, c]) => `<div class="kpi"><span>${k}</span><b class="${c}">${v}</b></div>`).join("") : '';
+  $('#cards').innerHTML = !review ? '<div class="empty">Ledger unavailable.</div>' : review.trades.length
+    ? review.trades.map(card).join("") : '<div class="empty">No entries in this file.</div>';
+}
+
+async function readFile(name, parse) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch('data/' + name + '.json', {cache:'no-store', credentials:'omit', signal:controller.signal});
+    return response.ok ? parse(await response.json()) : null;
+  } catch { return null; }
+  finally { clearTimeout(timeout); }
+}
+let busy = false;
+async function refresh() {
+  if (busy || document.hidden) return;
+  busy = true;
+  try {
+    const [paper, review] = await Promise.all([
+      readFile('claudebot-daytrade-paper', paperReplay),
+      readFile('claudebot-review', monthlyReview),
+    ]);
+    render(paper, review);
+  } finally { busy = false; }
+}
+refresh();
+setInterval(refresh, 120000);
+document.addEventListener('visibilitychange', refresh);
 </script>
 </body>
 </html>

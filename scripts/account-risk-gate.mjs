@@ -18,10 +18,10 @@ import {pathToFileURL} from 'node:url';
 
 export const DEFAULT_LIMITS = Object.freeze({
   // Sizing: an option premium is 100% at risk, so it is capped as a slice of the account.
-  maxOptionPremiumPctOfAccount: 15,
+  maxOptionPremiumPctOfAccount: 5,
   maxStockPositionPctOfAccount: 25,
-  maxStockRiskPctOfAccount: 2, // (entry - stop) * shares as a % of account
-  maxTotalOpenRiskPctOfAccount: 30, // all open option premium + stock stop risk
+  maxStockRiskPctOfAccount: 0.5, // (entry - stop) * shares as a % of account
+  maxTotalOpenRiskPctOfAccount: 2, // all open option premium + stock stop risk
   // Contract quality: no lottery tickets, no nearly-expired contracts.
   minOptionDte: 7,
   maxOptionDte: 60,
@@ -30,8 +30,8 @@ export const DEFAULT_LIMITS = Object.freeze({
   minOptionOpenInterest: 100,
   minOptionVolume: 25,
   // Day-level brakes.
-  maxDailyLossPctOfDayStart: 5,
-  maxDrawdownPctFromPeak: 25,
+  maxDailyLossPctOfDayStart: 1,
+  maxDrawdownPctFromPeak: 5,
   maxNewEntriesPerDay: 2,
   maxLosingExitsPerDay: 2,
   allowSameDayReentrySameUnderlying: false,

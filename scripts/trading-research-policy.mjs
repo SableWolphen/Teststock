@@ -15,6 +15,7 @@ export function strategyConfig(input={}) {
   for(const [k,min,max] of [['maxSpreadBps',1,150],['maxStockSymbols',2,10000],['maxCryptoSymbols',1,10000],['batchSize',1,100],['concurrency',1,4],['maxRequests',1,500],['maxRuntimeMs',1000,240000],['maxOptionUnderlyings',1,10],['maxHistorySymbols',1,50],['earningsBlackoutHours',1,168]])if(!Number.isInteger(c[k])||c[k]<min||c[k]>max)throw Error('STRATEGY_INVALID');
   if(c.version!==1||typeof c.discoverAssets!=='boolean'||!Number.isFinite(c.volumeSpikeRatio)||c.volumeSpikeRatio<1||c.volumeSpikeRatio>20||!Number.isFinite(c.macroDropFraction)||c.macroDropFraction>=0||c.macroDropFraction<-.2)throw Error('STRATEGY_INVALID');
   if(!Number.isSafeInteger(c.dailyLossLimitCents)||c.dailyLossLimitCents<=0)throw Error('DAILY_LIMIT_INVALID');
+  c.dailyLossLimitCents=Math.min(c.dailyLossLimitCents,DEFAULT_STRATEGY.dailyLossLimitCents);
   return c;
 }
 
@@ -71,6 +72,17 @@ export function antiTradeReasons(candidate,{events,macro,now,config=DEFAULT_STRA
   return reasons;
 }
 
+const feeds={stock:'iex',option:'indicative',crypto:'alpaca-us'};
+
+// Recheck at consumption time. A saved WATCH status can outlive its inputs.
+export function currentWatch(c,now,maxSpreadBps=150) {
+  return typeof c?.asset==='string' && Object.hasOwn(feeds,c.asset) && c.feed===feeds[c.asset] &&
+    validSymbol(c.symbol,c.asset) && c.status==='WATCH' && c.liveEligible===false &&
+    Number.isFinite(c.ask) && c.ask>0 && Number.isFinite(c.spread) &&
+    c.spread>=0 && c.spread<=Math.min(150,maxSpreadBps)/10000 &&
+    c.signal?.confirmed===true && fresh(c.quoteAsOf,now,120000) && fresh(c.signal.barAsOf,now,120000);
+}
+
 export function researchPacket(report,now=Date.now()) {
   if(report?.mode!=='RESEARCH_ONLY'||report.liveOrdersEnabled!==false||!fresh(report.generatedAt,now,300000)||!Array.isArray(report.candidates))throw Error('PUBLICATION_INVALID');
   const allowedStates=new Set(['OPEN','CLOSED','COMPLETE','SESSION_BLOCKED','UNVERIFIED','DATA_UNAVAILABLE_OR_INCOMPLETE']);
@@ -80,7 +92,8 @@ export function researchPacket(report,now=Date.now()) {
   const macroStatus=['CLEAR','BLOCKED'].includes(report.macro?.status)?report.macro.status:'UNVERIFIED';
   const laneAllowed=c=>macroStatus==='CLEAR'&&lanes[c.asset]==='COMPLETE'&&(c.asset==='crypto'||lanes.session==='OPEN');
   const core={stock:['SPY','QQQ','AAPL','MSFT','NVDA'],crypto:['BTC/USD','ETH/USD','SOL/USD']};
-  const picks=report.candidates.filter(c=>(scope!=='CURRENT_ACCESS_CORE'||core[c.asset]?.includes(c.symbol))&&laneAllowed(c)&&c.status==='WATCH'&&c.signal?.confirmed===true&&c.liveEligible===false&&validSymbol(c.symbol,c.asset)&&['stock','option','crypto'].includes(c.asset)&&['iex','indicative','alpaca-us'].includes(c.feed)&&Number.isFinite(c.ask)&&c.ask>0&&Number.isFinite(c.spread)&&c.spread>=0&&c.spread<=.015&&fresh(c.quoteAsOf,now,120000)&&fresh(c.signal.barAsOf,now,120000)).slice(0,20).map(c=>({symbol:c.symbol,asset:c.asset,ask:c.ask,spread:c.spread,feed:c.feed,quoteAsOf:c.quoteAsOf,barAsOf:c.signal.barAsOf,breakout:c.signal.breakout===true,volumeRatio:Number.isFinite(c.signal.volumeRatio)?c.signal.volumeRatio:null,liveEligible:false}));
+  const picks=report.candidates.filter(c=>currentWatch(c,now)&&laneAllowed(c)&&
+    (scope!=='CURRENT_ACCESS_CORE'||core[c.asset]?.includes(c.symbol))).slice(0,20).map(c=>({symbol:c.symbol,asset:c.asset,ask:c.ask,spread:c.spread,feed:c.feed,quoteAsOf:c.quoteAsOf,barAsOf:c.signal.barAsOf,breakout:c.signal.breakout===true,volumeRatio:Number.isFinite(c.signal.volumeRatio)?c.signal.volumeRatio:null,liveEligible:false}));
   const expiresAt=Math.min(Date.parse(report.generatedAt)+300000,...picks.flatMap(c=>[Date.parse(c.quoteAsOf)+120000,Date.parse(c.barAsOf)+120000]));
   const diagnosticFields=['retried','recovered','missingSnapshots','retryFailures','historyMissing','historyFailures'];
   const diagnostics=Object.fromEntries(['stock','option','crypto'].map(k=>[k,{

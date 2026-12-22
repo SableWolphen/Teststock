@@ -63,3 +63,4 @@ export function paperReliability(forward) {
     ? {label:'Paper screen not met', detail:sample + ' · ' + failures.join('; ') + '. ' + costs}
     : {label:'Preliminary paper screen met', detail:sample + ' · ' + costs + ' Keep testing; not live approval.'};
 }
+

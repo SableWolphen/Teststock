@@ -77,3 +77,4 @@ test('a passing preliminary screen never changes order status', () => {
   assert.equal(result.orderStatus,'No trade · Paper only');
   assert.match(result.reliabilityDetail,/not live approval/);
 });
+

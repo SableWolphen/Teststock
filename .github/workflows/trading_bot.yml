@@ -112,28 +112,38 @@ jobs:
             const {advanceStockForwardLedger} = await import(`${process.env.GITHUB_WORKSPACE}/scripts/stock-forward-ledger.mjs`);
             const path = packet.diagnostics.scope.name === 'CURRENT_ACCESS_CORE' ? 'docs/data/safe-trading-core-research.json' : 'docs/data/safe-trading-research.json';
             const branch = context.payload.repository.default_branch;
-            let sha;
-            try {
-              const {data} = await github.rest.repos.getContent({...context.repo,path,ref:branch});
-              sha = data.sha;
-              const old = JSON.parse(Buffer.from(data.content,'base64').toString('utf8'));
-              if (Date.parse(old.generatedAt) >= Date.parse(packet.generatedAt)) return;
-            } catch (error) { if (error.status !== 404) throw error; }
-            await github.rest.repos.createOrUpdateFileContents({...context.repo,path,branch,sha,
-              message:'Publish read-only trading research shortlist',
-              content:Buffer.from(JSON.stringify(packet,null,2)+'\n').toString('base64')});
+            // Other jobs push to main all day, so a write can lose the race (409/422 "is at X but
+            // expected Y"). Re-read the file and retry instead of failing the run.
+            const putWithRetry = async (filePath, message, build) => {
+              for (let attempt = 1; attempt <= 6; attempt++) {
+                let current = null, sha;
+                try {
+                  const {data} = await github.rest.repos.getContent({...context.repo,path:filePath,ref:branch});
+                  current = JSON.parse(Buffer.from(data.content,'base64').toString('utf8'));
+                  sha = data.sha;
+                } catch (error) { if (error.status !== 404) throw error; }
+                const next = build(current);
+                if (next === null) return false;
+                try {
+                  await github.rest.repos.createOrUpdateFileContents({...context.repo,path:filePath,branch,sha,message,
+                    content:Buffer.from(JSON.stringify(next,null,2)+'\n').toString('base64')});
+                  return true;
+                } catch (error) {
+                  if (![409,422].includes(error.status) || attempt === 6) throw error;
+                  core.info(`${filePath}: main moved, retrying (${attempt})`);
+                  await new Promise(r => setTimeout(r, 1000 * attempt + Math.floor(Math.random()*1000)));
+                }
+              }
+            };
+            const published = await putWithRetry(path, 'Publish read-only trading research shortlist', old =>
+              old && Date.parse(old.generatedAt) >= Date.parse(packet.generatedAt) ? null : packet);
+            if (!published) return; // an equal or newer packet is already on main
             // Persist independent paper evidence; this has no broker transport.
             const ledgerPath = 'docs/data/stock-intraday-forward.json';
-            let ledger = null, ledgerSha;
-            try {
-              const {data} = await github.rest.repos.getContent({...context.repo,path:ledgerPath,ref:branch});
-              ledger = JSON.parse(Buffer.from(data.content,'base64').toString('utf8'));
-              ledgerSha = data.sha;
-            } catch (error) { if (error.status !== 404) throw error; }
-            const nextLedger = advanceStockForwardLedger(ledger, report);
-            if (nextLedger !== ledger) await github.rest.repos.createOrUpdateFileContents({...context.repo,path:ledgerPath,branch,sha:ledgerSha,
-              message:'Record forward-only intraday paper observations',
-              content:Buffer.from(JSON.stringify(nextLedger,null,2)+'\n').toString('base64')});
+            await putWithRetry(ledgerPath, 'Record forward-only intraday paper observations', ledger => {
+              const nextLedger = advanceStockForwardLedger(ledger, report);
+              return nextLedger === ledger ? null : nextLedger;
+            });
       - name: Remove local research cache
         if: always()
         run: node -e "require('node:fs').rmSync('work/publication',{recursive:true,force:true})"

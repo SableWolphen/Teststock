@@ -19,3 +19,7 @@ test('old workflow evidence cannot report healthy',()=>{
   const x=evaluateRunnerHealth({workflowRuns:[{id:3,status:'completed',conclusion:'success',updated_at:'2026-09-27T15:00:00Z'}],now});
   assert.equal(x.state,'STALE');assert.equal(x.healthy,false);
 });
+test('retired desktop runner is not a failure',()=>{
+  const x=evaluateRunnerHealth({retired:true,workflowRuns:[{id:9,status:'completed',conclusion:'failure',updated_at:'2026-09-27T17:59:00Z'}],now});
+  assert.equal(x.state,'RETIRED');assert.equal(x.healthy,true);
+});

@@ -93,6 +93,9 @@ class ForwardGap(unittest.TestCase):
         self.assertEqual(ledger["forwardGap"]["summary"]["sessions"], 1)
         self.assertEqual(run(payload, ledger, now=at(3, 17))["status"], "skip")
 
+    def test_previous_day_bars_cannot_count_as_forward(self):
+        self.assertFalse(record({}, "2026-12-04", session(3), at(4, 17)))
+
     def test_wrong_version_does_not_contaminate_existing_experiment(self):
         ledger = {}
         self.assertTrue(record(ledger, "2026-12-03", session(), at(3, 17)))
@@ -105,3 +108,4 @@ class ForwardGap(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -52,10 +52,7 @@ def gov(order, led, ocfg=None, oled=None):
     files = {"claudebot/dip_config.json": cfg, "docs/data/claudebot-dip-ledger.json": led,
              "claudebot/optbuy_config.json": ocfg or {"enabled": False}, "docs/data/claudebot-optbuy-ledger.json": oled or {}}
     base = {"accountNickname": "MCP", "accountValue": 117, "buyingPower": 112, "quoteAgeSec": 5, "now": NOW}
-    fixture = lambda rel, d=None: copy.deepcopy(files.get(rel, d))
-    # Recovery fixtures exercise historical limit calculations, never live authority.
-    assert gv.check({**base, **order}, fixture)["allow"] is False
-    return gv.evaluate_historical_rules({**base, **order}, fixture)
+    return gv.check({**base, **order}, lambda rel, d=None: copy.deepcopy(files.get(rel, d)))
 
 
 class Ledger:
@@ -80,7 +77,8 @@ def buys(seq):
 # ---------------------------------------------------------------- 1. duplicate scheduled run
 a1 = plan(facts(), EMPTY)
 assert a1["do"] == "buy" and a1["symbol"] == "SPY", a1
-assert gov({"desk": "dip", "side": "buy", "symbol": "SPY", "usd": float(a1["dollarAmount"])}, EMPTY)["allow"]
+assert not gov({"desk": "dip", "side": "buy", "symbol": "SPY", "usd": float(a1["dollarAmount"])}, EMPTY)["allow"]
+# Inject a historical fill to exercise recovery even though new entries are locked.
 L = Ledger(EMPTY)
 assert L.cmd("open", "--symbol", "SPY", "--price", str(dip[-1] - 2), "--usd", a1["dollarAmount"], "--rule", "dip") == 0
 qty = float(a1["dollarAmount"]) / (dip[-1] - 2)
@@ -173,9 +171,9 @@ oa = ob.plan(copy.deepcopy(of), copy.deepcopy(ocfg), copy.deepcopy(oled))["actio
 assert oa["do"] == "record_broker_close", oa
 
 # ---------------------------------------------------------------- 6. a full replay never makes 2 orders
-# simulate 3 overlapping scheduled runs of the same minute after one filled buy
+# simulate 3 overlapping scheduled runs; an existing historical fill remains the only order
 L = Ledger(EMPTY)
-orders = []
+orders = [{"symbol": "SPY", "usd": float(a1["dollarAmount"]), "price": dip[-1] - 2}]
 for run in range(3):
     led = L.data
     held_q = sum(o_["usd"] / o_["price"] for o_ in orders if o_["symbol"] == "SPY")

@@ -1,0 +1,43 @@
+name: ClaudeBot top-pick research
+# Board 2026-12-19 ("Do this" + the 'Opus scans 416 markets, trades only the top one' TikTok):
+# replays scan-everything / take-only-the-top-pick on ~400 stocks since 2025 vs taking every trade vs holding SPY.
+# RESEARCH ONLY: writes docs/data/claudebot-top-pick-research.json and the radar file. Places no orders.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '47 21 * * 1-5'   # every trading evening: today's session in, tomorrow's top list out (fast_paper.py reads it)
+    # CEO 2026-12-20 backups: GitHub starts this repo's evening slots hours late or drops them, and fast_paper.py
+    # trades the list at 13:20 UTC. Scheduled runs use --if-stale, so a backup exits in seconds when the list is current.
+    - cron: '17 2 * * 2-6'
+    - cron: '37 10 * * 2-6'
+  push:
+    branches: [main]
+    paths: ['claudebot/top_pick.py', 'claudebot/top_pick_research.py', 'claudebot/wide_universe.json', '.github/workflows/claudebot-top-pick-research.yml']
+permissions:
+  contents: write
+concurrency:
+  group: claudebot-top-pick-research
+  cancel-in-progress: ${{ github.event_name == 'push' }}   # a backup slot queues behind a running replay, never kills it
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python claudebot/test_top_pick.py
+      - run: python claudebot/top_pick_research.py ${{ github.event_name == 'schedule' && '--if-stale' || '' }}
+        env:
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ALPACA_API_SECRET: ${{ secrets.ALPACA_API_SECRET }}
+      - run: python claudebot/radar_build.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/claudebot-top-pick-research.json docs/data/claudebot-radar.json
+          git diff --cached --quiet && exit 0
+          git commit -m "ClaudeBot top-pick research results"
+          for i in 1 2 3 4 5; do git pull --rebase -X theirs origin main && git push origin HEAD:main && exit 0; sleep $((i*5)); done
+          exit 1

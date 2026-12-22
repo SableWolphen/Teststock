@@ -15,14 +15,14 @@ test('replay 2026-10-29: F 12C expiring next day is blocked', () => {
   const r = evaluateOptionEntry({ account: smallAccount(), contract: { underlying: 'F', kind: 'LONG_CALL', bid: 0.28, ask: 0.3, expirationDate: '2026-10-30', openInterest: 5000, volume: 3000 }, now: NOW });
   assert.equal(r.allowed, false);
   assert.ok(r.reasons.includes('EXPIRES_TOO_SOON'));
-  assert.ok(r.reasons.includes('CONTRACT_TOO_LARGE_FOR_ACCOUNT')); // $30 premium vs $9.60 budget
+  assert.ok(r.reasons.includes('CONTRACT_TOO_LARGE_FOR_ACCOUNT')); // $30 premium vs $3.20 premium budget
   assert.equal(r.maxContracts, 0);
 });
 
 test('replay 2026-10-29: SOFI 18C at $0.30 is too large for a $64 account', () => {
   const r = evaluateOptionEntry({ account: smallAccount(), contract: { underlying: 'SOFI', kind: 'LONG_CALL', bid: 0.28, ask: 0.3, expirationDate: '2026-11-06', openInterest: 4000, volume: 900 }, now: NOW });
   assert.equal(r.allowed, false);
-  assert.deepEqual(r.reasons, ['CONTRACT_TOO_LARGE_FOR_ACCOUNT']);
+  assert.deepEqual(r.reasons, ['DRAWDOWN_LIMIT', 'CONTRACT_TOO_LARGE_FOR_ACCOUNT']);
 });
 
 test('replay 2026-10-29: AAL 13.5C at $0.14 is a lottery ticket', () => {
@@ -34,22 +34,22 @@ test('replay 2026-10-29: AAL 13.5C at $0.14 is a lottery ticket', () => {
 test('a liquid 29-DTE contract on a funded account is allowed and sized by % of account', () => {
   const r = evaluateOptionEntry({ account: bigAccount(), contract: goodContract(), now: NOW });
   assert.equal(r.allowed, true, r.reasons.join());
-  assert.equal(r.maxContracts, 7); // 15% of $10,000 = $1,500 / $200
+  assert.equal(r.maxContracts, 1); // aggregate 2% cap = $200 / $200
 });
 
 test('open risk room shrinks contract count', () => {
-  const r = evaluateOptionEntry({ account: bigAccount({ openRisk: 2600 }), contract: goodContract(), now: NOW });
+  const r = evaluateOptionEntry({ account: bigAccount({ openRisk: 40 }), contract: goodContract({ bid: 0.77, ask: 0.8 }), now: NOW });
   assert.equal(r.allowed, true);
-  assert.equal(r.maxContracts, 2); // (3000 - 2600) / 200
-  const full = evaluateOptionEntry({ account: bigAccount({ openRisk: 2900 }), contract: goodContract(), now: NOW });
+  assert.equal(r.maxContracts, 2); // (200 - 40) / 80
+  const full = evaluateOptionEntry({ account: bigAccount({ openRisk: 190 }), contract: goodContract(), now: NOW });
   assert.equal(full.allowed, false);
   assert.ok(full.reasons.includes('TOTAL_OPEN_RISK_LIMIT'));
 });
 
 test('daily loss and drawdown brakes scale with account size', () => {
-  assert.ok(evaluateAccountBrakes(bigAccount({ accountValue: 9490 }), DEFAULT_LIMITS, NOW).reasons.includes('DAILY_LOSS_LIMIT'));
-  assert.equal(evaluateAccountBrakes(bigAccount({ accountValue: 9600 }), DEFAULT_LIMITS, NOW).allowed, true);
-  const dd = evaluateAccountBrakes(bigAccount({ peakValue: 14000 }), DEFAULT_LIMITS, NOW);
+  assert.ok(evaluateAccountBrakes(bigAccount({ accountValue: 9900 }), DEFAULT_LIMITS, NOW).reasons.includes('DAILY_LOSS_LIMIT'));
+  assert.equal(evaluateAccountBrakes(bigAccount({ accountValue: 9950 }), DEFAULT_LIMITS, NOW).allowed, true);
+  const dd = evaluateAccountBrakes(bigAccount({ peakValue: 10600 }), DEFAULT_LIMITS, NOW);
   assert.ok(dd.reasons.includes('DRAWDOWN_LIMIT'));
 });
 
@@ -68,15 +68,15 @@ test('missing inputs fail closed', () => {
   assert.ok(r2.reasons.includes('TODAY_TRADES_UNVERIFIED'));
 });
 
-test('stock entries need a stop and are sized by 2% risk', () => {
+test('stock entries need a stop and are sized by 0.5% risk', () => {
   const r = evaluateStockEntry({ account: bigAccount(), order: { symbol: 'AAPL', entryPrice: 200, stopPrice: 194 }, now: NOW });
   assert.equal(r.allowed, true, r.reasons.join());
-  assert.equal(r.maxShares, 12.5); // min(200/6=33.3, 2500/200=12.5)
+  assert.equal(r.maxShares, 8.3333); // $50 / $6, rounded down
   assert.ok(evaluateStockEntry({ account: bigAccount(), order: { symbol: 'AAPL', entryPrice: 200 }, now: NOW }).reasons.includes('STOP_REQUIRED_BELOW_ENTRY'));
   // Small accounts can still buy a fractional, defined-risk stock position.
   const small = evaluateStockEntry({ account: smallAccount({ accountValue: 25, dayStartValue: 25, peakValue: 25, cash: 25, unleveragedBuyingPower: 25 }), order: { symbol: 'F', entryPrice: 12.5, stopPrice: 12 }, now: NOW });
   assert.equal(small.allowed, true, small.reasons.join());
-  assert.equal(small.maxShares, 0.5); // min(0.5/0.5=1, 6.25/12.5=0.5)
+  assert.equal(small.maxShares, 0.25); // $0.125 / $0.50
 });
 
 test('option exits must be limit orders, never stop-market', () => {
@@ -107,8 +107,8 @@ test('risk limits may be tightened but never weakened or disabled',()=>{
     assert.equal(evaluateOptionEntry({account:bigAccount(),contract:goodContract(),limits,now:NOW}).allowed,false);
     assert.equal(evaluateStockEntry({account:bigAccount(),order:{symbol:'AAPL',entryPrice:200,stopPrice:194},limits,now:NOW}).allowed,false);
   }
-  const reduced=evaluateOptionEntry({account:bigAccount(),contract:goodContract(),limits:{maxOptionPremiumPctOfAccount:5},now:NOW});
-  assert.equal(reduced.allowed,true);assert.equal(reduced.maxContracts,2);
+  const reduced=evaluateOptionEntry({account:bigAccount(),contract:goodContract(),limits:{maxOptionPremiumPctOfAccount:2},now:NOW});
+  assert.equal(reduced.allowed,true);assert.equal(reduced.maxContracts,1);
 });
 
 test('missing trade counters, invalid dates, symbols and clocks fail closed',()=>{
@@ -121,7 +121,7 @@ test('missing trade counters, invalid dates, symbols and clocks fail closed',()=
 });
 
 test('stock size shrinks to remaining aggregate risk capacity',()=>{
-  const r=evaluateStockEntry({account:bigAccount({openRisk:2990}),order:{symbol:'AAPL',entryPrice:200,stopPrice:194},now:NOW});
+  const r=evaluateStockEntry({account:bigAccount({openRisk:190}),order:{symbol:'AAPL',entryPrice:200,stopPrice:194},now:NOW});
   assert.equal(r.allowed,true,r.reasons.join());
   assert.ok(r.maxShares>0&&r.maxShares*6<=10);
   const unknown=evaluateStockEntry({account:bigAccount({openRisk:undefined}),order:{symbol:'AAPL',entryPrice:200,stopPrice:194},now:NOW});
@@ -161,4 +161,10 @@ test('verified unleveraged funds cap size even if displayed cash is larger', () 
   assert.equal(option.allowed, true);
   assert.equal(option.maxContracts, 1);
   assert.ok(evaluateStockEntry({ account: acct, order: { symbol: 'AAPL', entryPrice: 200, stopPrice: 194 }, now: NOW }).maxShares <= 1.25);
+});
+
+test('new risk ceilings cannot be restored by callers',()=>{
+  for(const limits of [{maxStockRiskPctOfAccount:2},{maxTotalOpenRiskPctOfAccount:30},{maxDailyLossPctOfDayStart:5},{maxDrawdownPctFromPeak:25},{maxOptionPremiumPctOfAccount:15}]) {
+    assert.equal(evaluateStockEntry({account:bigAccount(),order:{symbol:'AAPL',entryPrice:200,stopPrice:194},limits,now:NOW}).allowed,false);
+  }
 });

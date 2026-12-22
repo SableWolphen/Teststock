@@ -3,8 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SAFETY_POLICY} from './safety-policy.mjs';
-import {DEFAULT_STRATEGY,strategyConfig,loadResearchInputs,validSymbol,fresh,validResearchClock,intradaySignal,antiTradeReasons,researchPacket} from './trading-research-policy.mjs';
-import {evaluateDailyLoss,effectiveDailyLossLimitCents} from './daily-loss-guard.mjs';
+import {currentWatch,DEFAULT_STRATEGY,strategyConfig,loadResearchInputs,validSymbol,fresh,validResearchClock,intradaySignal,antiTradeReasons,researchPacket} from './trading-research-policy.mjs';
+import {evaluateDailyLoss} from './daily-loss-guard.mjs';
 
 const positive = x => typeof x === 'number' && Number.isFinite(x) && x > 0;
 const cents = x => Number.isSafeInteger(x) && x >= 0;
@@ -78,21 +78,38 @@ export function inspectCandidate(symbol, snapshot, asset, now=Date.now(),config=
     bid:positive(q?.bp)?q.bp:null,ask:positive(q?.ap)?q.ap:null,spread:Number.isFinite(spread)?spread:null,momentum};
 }
 
+// A contract and its underlying share one exposure slot.
+function exposureKey(symbol) {
+  if(typeof symbol!=='string')return null;
+  const key=symbol.trim().toUpperCase();
+  if(validSymbol(key,'option'))return key.slice(0,-15);
+  return validSymbol(key,'stock')||validSymbol(key,'crypto')?key:null;
+}
+
 // All money is integer cents. Snapshot must be independently reconciled and private.
 // Pending buy reservations must include remaining notional and fees, even if cash already excludes them.
 export function planSettledCash(candidates, account, now=Date.now(),config=DEFAULT_STRATEGY) {
   const blocked=code=>({mode:'RESEARCH_ONLY',liveOrdersEnabled:false,blockers:[code],proposals:[]});
   if(!account||account.source!=='robinhood'||account.reconciled!==true||account.uncertainOrders!==false||!fresh(account.asOf,now,60000))return blocked('ACCOUNT_NOT_VERIFIED');
-  const daily=evaluateDailyLoss(account,account.dailyLossState,effectiveDailyLossLimitCents(account.equityCents,config.dailyLossLimitCents),now);
+  if(!Array.isArray(candidates))return blocked('INVALID_CANDIDATES');
+  try {config=strategyConfig(config);}catch{return blocked('INVALID_STRATEGY');}
+  const daily=evaluateDailyLoss(account,account.dailyLossState,config.dailyLossLimitCents,now);
   if(!daily.allowed)return blocked(daily.reason);
   const keys=['equityCents','settledCashCents','cashBuyingPowerCents','pendingBuyCommitmentsCents','openRiskCents'];
-  if(!keys.every(k=>cents(account[k]))||!account.equityCents||!Array.isArray(account.exposureSymbols)||!account.exposureSymbols.every(s=>typeof s==='string'))return blocked('INVALID_ACCOUNT');
+  if(!keys.every(k=>cents(account[k]))||!account.equityCents||!Array.isArray(account.exposureSymbols)||!Array.from(account.exposureSymbols).every(exposureKey))return blocked('INVALID_ACCOUNT');
   let cash=Math.max(0,Math.min(account.settledCashCents,account.cashBuyingPowerCents)-account.pendingBuyCommitmentsCents);
   const perTrade=Math.floor(account.equityCents/100);
-  let heat=Math.max(0,Math.floor(account.equityCents*0.05)-account.openRiskCents);
-  const seen=new Set(account.exposureSymbols), proposals=[];
+  // Reserve open risk once against both limits. A rebound cannot restore peak loss headroom.
+  const dailyRoom=daily.state.limitCents-daily.state.peakLossCents;
+  let heat=Math.max(0,Math.min(Math.floor(account.equityCents/20),dailyRoom)-account.openRiskCents);
+  const seen=new Set(account.exposureSymbols.map(exposureKey)), proposals=[];
+  const blockers=['LIVE_EXECUTION_LOCKED'];
+  if(!cash)blockers.push('NO_SETTLED_CASH_AVAILABLE');
+  if(!heat||!perTrade)blockers.push('NO_RISK_BUDGET');
   for(const c of candidates) {
-    if(!['stock','crypto','option'].includes(c.asset)||typeof c.symbol!=='string'||c.status!=='WATCH'||seen.has(c.symbol)||!positive(c.ask))continue;
+    if(!currentWatch(c,now,config.maxSpreadBps))continue;
+    const key=exposureKey(c.symbol);
+    if(seen.has(key))continue;
     // Whole stock/crypto units; long options risk the entire premium, not a synthetic stop.
     const unitCost=Math.ceil(c.ask*100*(c.asset==='option'?100:1)*1.01);
     if(!Number.isSafeInteger(unitCost)||unitCost<=0)continue;
@@ -100,10 +117,10 @@ export function planSettledCash(candidates, account, now=Date.now(),config=DEFAU
     const quantity=Math.min(Math.floor(cash/unitCost),Math.floor(Math.min(perTrade,heat)/unitRisk));
     if(quantity<=0)continue;
     const costCents=quantity*unitCost,riskCents=quantity*unitRisk;
-    cash-=costCents;heat-=riskCents;seen.add(c.symbol);
+    cash-=costCents;heat-=riskCents;seen.add(key);
     proposals.push({symbol:c.symbol,asset:c.asset,quantity,costCents,riskCents,liveEligible:false,requires:'BROKER_CAPABILITY_SECURITY_PROTECTION_AND_ADMISSION_TESTING'});
   }
-  return {mode:'RESEARCH_ONLY',liveOrdersEnabled:false,blockers:['LIVE_EXECUTION_LOCKED'],proposals,remainingCashCents:cash};
+  return {mode:'RESEARCH_ONLY',liveOrdersEnabled:false,blockers,proposals,remainingCashCents:cash,remainingRiskCents:heat};
 }
 
 const chunks=(items,size)=>Array.from({length:Math.ceil(items.length/size)},(_,i)=>items.slice(i*size,(i+1)*size));

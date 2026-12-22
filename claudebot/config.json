@@ -1,5 +1,5 @@
 {
-  "enabled": false,
+  "enabled": true,
   "universe": [
     "BTC",
     "ETH",
@@ -46,6 +46,30 @@
     "multiple": 2
   },
   "changeLog": [
-    "2026-11-02: Board fired the crypto desk. Live crypto trading off: Robinhood's ~1.9% round-trip cost is bigger than the rule's typical win. The free price scan and the Paper Lab crypto test continue."
-  ]
+    "2026-11-02: Board fired the crypto desk. Live crypto trading off: Robinhood's ~1.9% round-trip cost is bigger than the rule's typical win. The free price scan and the Paper Lab crypto test continue.",
+    "2026-12-05: Board re-opened live crypto for the daily trend rule on ETH only (the only coin passing every gate in the live-like history test). $15 cap and 1 position unchanged; 20% resting stop; auto-rollback after 10 live trades at PF < 1.0."
+  ],
+  "trend": {
+    "enabled": true,
+    "symbols": [
+      "ETH"
+    ],
+    "watch": [
+      "BTC"
+    ],
+    "sma": 50,
+    "stopPct": 20,
+    "maxPositionUsd": 15,
+    "maxChasePct": 5,
+    "rollback": {
+      "afterTrades": 10,
+      "minProfitFactor": 1.0
+    },
+    "boardApproval": {
+      "approvalId": "board-2026-12-05-crypto-trend",
+      "by": "board, 2026-12-05: 'make it happen' / 'it doesn't just have to be Bitcoin, a cryptocurrency you think fits'",
+      "evidence": "docs/data/claudebot-crypto-trend-research.json live-like test (weekday fills, 20% resting stop, 0.95%/side cost): ETH 60 trades, PF 2.87, PF 3.76 (2019-22) and 1.79 (2023-now), +$67.69 at doubled cost, bootstrap lower bound > $0. BTC misses the bootstrap gate by $0.03/trade: watched, not traded. Other 6 coins fail."
+    },
+    "note": "Own ETH while its UTC daily close is above its 50-day average; cash otherwise. One position, $15 max (existing crypto cap), resting stop 20% under entry, auto-off after 10 live trades at PF < 1.0. The old hourly pullback rule stays off."
+  }
 }

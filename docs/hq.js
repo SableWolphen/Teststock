@@ -1,11 +1,12 @@
-// Teststock HQ: isometric office where ClaudeBot's agents act out the real system state.
+// Teststock HQ: isometric office where ClaudeBot's agents illustrate published snapshots, not broker activity.
 // Reads only public JSON status files. No secrets, no account data.
+import { evidencePanel, optionsSetting, snapshotTime } from './hq-evidence.mjs';
 import { projectPlan, DEFAULT_PLAN } from './freedom-model.mjs';
 
 const RAW = 'https://raw.githubusercontent.com/SableWolphen/teststock/main/';
 async function getJSON(path) {
   for (const base of [RAW, '']) {
-    try { const r = await fetch(base + (base ? path : path.replace(/^docs\//, '')) + '?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) return await r.json(); } catch (e) {}
+    try { const r = await fetch(base + (base ? path : path.replace(/^docs\//, '')) + '?t=' + Date.now(), { cache: 'no-store', credentials: 'omit' }); if (r.ok) return await r.json(); } catch (e) {}
   }
   return null;
 }
@@ -211,7 +212,7 @@ const AG = {
   options: { name: 'Options', role: 'Options trader · put credit spreads', room: 'trading', home: [5.5, 11.1], color: '#a78bfa', kind: 'penguin' , boss: 'guard', title: 'Options desk' },
   guard:   { name: 'Guard',   role: 'Risk officer · runs the risk governor: every real order needs its ALLOW', room: 'risk', home: [12.2, 11.4], color: '#ff5c6c', kind: 'astro' , boss: 'claude', title: 'Chief Risk Officer' },
   ledger:  { name: 'Ledger',  role: 'Bookkeeper · every fill & P&L', room: 'vault', home: [17.3, 11.2], color: '#f5c451', kind: 'owl' , boss: 'atlas', title: 'Bookkeeper' },
-  quinn:   { name: 'Quinn',   role: 'Strategist · runs the live Dip desk', room: 'strategy', home: [21.9, 3.0], color: '#38bdf8', kind: 'bunny', boss: 'analyst', title: 'Strategist' },
+  quinn:   { name: 'Quinn',   role: 'Strategist · follows the Dip ledger', room: 'strategy', home: [21.9, 3.0], color: '#38bdf8', kind: 'bunny', boss: 'analyst', title: 'Strategist' },
   clio:    { name: 'Clio',    role: 'Historian & CIO · re-tests every strategy weekly, writes the CIO memo on where money goes', room: 'strategy', home: [23.4, 4.6], color: '#c4b5fd', kind: 'owl' , boss: 'analyst', title: 'Historian' },
   moxie:   { name: 'Moxie',   role: 'Moonshot scout · beaten-down stocks turning around, cheap long-dated calls (paper only)', room: 'strategy', home: [26.2, 3.4], color: '#fb923c', kind: 'cat', boss: 'analyst', title: 'Moonshot scout' },
   dex:     { name: 'Dex',     role: 'Exit analyst · re-tests the Dip desk\'s sell rules side by side every week so the board can pick (research only)', room: 'strategy', home: [24.8, 5.2], color: '#f472b6', kind: 'robot', boss: 'analyst', title: 'Exit analyst' },
@@ -316,41 +317,15 @@ async function visit(a, b, lines) {
 async function wander(a, pts) { await waitFree(a); a.busy++; try { const [x, y] = pick(pts); await walkTo(a, x, y, 'Working'); a.doing = 'Working'; await sleep(rnd(1500, 3500)); } finally { a.busy--; } }
 
 /* ============================== data ============================== */
-const D = {};
-// GitHub Pages is public. Broker verification is only supported by a separate,
-// authenticated, same-origin, no-store backend. Never load account details from
-// published docs/data or localStorage. A failed request must remain unverified.
-const BROKER_SUMMARY_PATH = '/api/broker/verified-summary';
-async function getPrivateBrokerSummary() {
-  if (location.protocol !== 'https:') return null;
-  try {
-    const response = await fetch(BROKER_SUMMARY_PATH, {
-      credentials: 'include', cache: 'no-store',
-      headers: { 'Accept': 'application/json' }
-    });
-    if (!response.ok || !(response.headers.get('content-type') || '').includes('application/json')) return null;
-    const payload = await response.json();
-    const age = Date.now() - Date.parse(payload?.verifiedAt || '');
-    const validAmount = x => typeof x === 'number' && Number.isFinite(x);
-    if (payload?.status !== 'verified' || payload?.source !== 'robinhood_authenticated'
-      || payload?.reconciled !== true || payload?.scope !== 'selected_account'
-      || !Number.isFinite(age) || age < 0 || age > 5 * 60 * 1000
-      || !validAmount(payload.realizedPnlUsd) || !validAmount(payload.unrealizedPnlUsd)
-      || !Number.isSafeInteger(payload.positionsCount) || payload.positionsCount < 0) return null;
-    // Read only a strict allowlist; never expose identifiers or underlying holdings.
-    return {
-      verifiedAt: payload.verifiedAt, realizedPnlUsd: payload.realizedPnlUsd,
-      unrealizedPnlUsd: payload.unrealizedPnlUsd, positionsCount: payload.positionsCount
-    };
-  } catch { return null; }
-}
+// Public HQ uses published data only. Keep the private summary slot empty;
+// neither the ledgers nor a gate file may populate broker fields.
+const D = { privateBroker: null };
 async function refresh() {
   const [sig, led, oled, health, latest, ocfg, ccfg, obt, pled, audit, dled, dbt, dcfg, dtp, dtbt, bled, dtw, scan, hist, eped, cpp, osp, msp, hr, decision, edgeReady, tournament, dailyProfit, optionAdmission, dcp, idp, spp, news, exitr, gate, optrep, ccp, csp, obc, score] = await Promise.all([
     getJSON('docs/data/claudebot-signal.json'), getJSON('docs/data/claudebot-ledger.json'), getJSON('docs/data/claudebot-options-ledger.json'),
     getJSON('docs/data/live-trading-health.json'), getJSON('docs/data/latest-50.json'), getJSON('claudebot/options_config.json'), getJSON('claudebot/config.json'),
     getJSON('docs/data/claudebot-options-robustness.json'), getJSON('docs/data/claudebot-paper-ledger.json'), getJSON('docs/data/claudebot-audit.json'), getJSON('docs/data/claudebot-dip-ledger.json'), getJSON('docs/data/claudebot-dip-backtest.json'), getJSON('claudebot/dip_config.json'), getJSON('docs/data/claudebot-daytrade-paper.json'), getJSON('docs/data/claudebot-daytrade-backtest.json'), getJSON('docs/data/claudebot-optbuy-ledger.json'), getJSON('docs/data/claudebot-daytrade-wide.json'), getJSON('docs/data/claudebot-optbuy-scan.json'), getJSON('docs/data/claudebot-historian.json'), getJSON('docs/data/claudebot-edge-paper.json'), getJSON('docs/data/claudebot-crypto-paper.json'), getJSON('docs/data/claudebot-optscalp-paper.json'), getJSON('docs/data/claudebot-moonshot-paper.json'), getJSON('docs/data/claudebot-hr.json'), getJSON('docs/data/claudebot-decision-scorecard.json'), getJSON('docs/data/claudebot-edge-readiness.json'), getJSON('docs/data/claudebot-tournament-scorecard.json'), getJSON('docs/data/claudebot-daily-profit.json'), getJSON('docs/data/options-profitability-admission.json'), getJSON('docs/data/claudebot-dipcall-paper.json'), getJSON('docs/data/claudebot-intraday-paper.json'), getJSON('docs/data/claudebot-spread-paper.json'), getJSON('docs/data/claudebot-news.json'), getJSON('docs/data/claudebot-dip-exit-research.json'), getJSON('docs/data/claudebot-gate.json'), getJSON('docs/data/claudebot-options-report.json'), getJSON('docs/data/claudebot-cheapcall-paper.json'), getJSON('docs/data/claudebot-cheapstock-paper.json'), getJSON('claudebot/optbuy_config.json'), getJSON('docs/data/claudebot-scoreboard.json')]);
   Object.assign(D, { sig, led, oled, health, latest, ocfg, ccfg, obt, pled, audit, dled, dbt, dcfg, dtp, dtbt, bled, dtw, scan, hist, eped, cpp, osp, msp, hr, decision, edgeReady, tournament, dailyProfit, optionAdmission, dcp, idp, spp, news, exitr, gate, optrep, ccp, csp, obc, score });
-  D.privateBroker = await getPrivateBrokerSummary();
   renderAll();
 }
 function botHealth() {
@@ -359,17 +334,24 @@ function botHealth() {
   const runAge = runs[0] ? (Date.now() - new Date(runs[0].t)) / 6e4 : Infinity;
   const errs = runs.filter(r => r.action === 'error' && (Date.now() - new Date(r.t)) < 864e5).length;
   const issues = [], open = marketState().k === 'open';
+  if (!Number.isFinite(runAge) || runAge < 0 || runAge > 130 && !open) issues.push('No recent activity verified');
   // The hourly crypto scan only matters while a coin is held, and the trader only runs in market hours.
   if (sigAge > 150 && D.led?.open) issues.push(`price scan ${Math.round(sigAge)}m old`);
-  if (runAge > 130 && open) issues.push(`trader last ran ${isFinite(runAge) ? Math.round(runAge) + 'm' : 'never'} ago`);
+  if (Number.isFinite(runAge) && runAge > 130 && open) issues.push(`trader last ran ${isFinite(runAge) ? Math.round(runAge) + 'm' : 'never'} ago`);
   if (errs) issues.push(`${errs} error${errs > 1 ? 's' : ''} in 24h`);
   return { ok: !issues.length, status: issues.length ? 'CHECK' : 'HEALTHY', issues, sigAge, runAge };
 }
 function tradingToday() {
-  return ['NO TRADE', 'Paper research only · real orders are user-submitted', 'warn'];
+  const ev = blackoutToday(); const ct = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' }));
+  const wk = ct.getDay() > 0 && ct.getDay() < 6, mins = ct.getHours() * 60 + ct.getMinutes();
+  if (ev) return ['PAUSED', 'options: ' + ev, 'warn'];
+  if (!wk) return ['WEEKEND', 'options closed · crypto 24/7', ''];
+  if (mins < 540) return ['PRE-OPEN', 'options entries from 9:00 CT', ''];
+  if (mins <= 810) return ['OPEN', 'options entries until 1:30 CT', 'up'];
+  return ['CLOSED', 'options entries done today', ''];
 }
 const cryptoIdx = () => { const s = D.led?.snapshots || []; return s.length ? s[s.length - 1].index : (D.led?.equityIndex ?? 100); };
-const exitOutlook = p => { const o = (D.gate?.outlook?.positions || []).find(x => x.symbol === p?.symbol && x.entryPrice === p?.entryPrice); if (o?.text) return o.text; const s = D.dcfg?.exit?.stopPct ?? 5; return p?.rule === 'double7' ? `Sells at a 7-day high, after 10 days, or at a ${s}% stop.` : p?.rule === 'down3' ? `Sells on the first up day, after 10 days, or at a ${s}% stop.` : `Sells on the bounce (above its 5-day average), after 10 days, or at a ${s}% stop.`; };
+const exitOutlook = p => p?.rule === 'double7' ? 'Exit rule: a 7-day high, a time limit or a stop threshold.' : p?.rule === 'down3' ? 'Exit rule: first up day, a time limit or a stop threshold.' : 'Exit rule: a bounce above the 5-day average, a time limit or a stop threshold.';
 const livePos = () => [D.led?.open?.symbol, D.oled?.mode === 'live' ? D.oled?.open?.label : null, ...((D.dled?.positions ?? (D.dled?.open ? [D.dled.open] : [])).map(x => x.symbol)), D.bled?.open?.label].filter(Boolean);
 const paperSpread = () => D.oled?.mode !== 'live' && D.oled?.open ? D.oled.open.label : null;
 const liveSpreadTrades = () => (D.oled?.trades || []).filter(t => t.mode === 'live'); // Per-trade provenance; current desk mode cannot reclassify historical paper trades.
@@ -439,7 +421,7 @@ function payroll() {
     planner: { base: 950,  score: clamp(70 + (cIdx + oP >= 0 ? 15 : -10) + (freedomPlan().contribution > 0 ? 15 : 0)), why: `Plan ${freedomPlan().contribution > 0 ? 'includes' : 'has no'} monthly contributions · results ${cIdx + oP >= 0 ? 'not negative' : 'negative'}` },
   };
   const pAge = ageMin(D.pled?.updatedAt), pTr = Object.values(D.pled?.strategies || {}).reduce((n, x) => n + (x.trades?.length || 0), 0);
-  { const dt = D.dled?.trades || [], dp = dipPnl(); rows.quinn = { base: 1100, score: clamp(85 + dp * 4 - (D.dled?.open && !(D.dcfg?.symbols || []).includes(D.dled.open.symbol) ? 40 : 0)), why: D.dled?.open ? `Holding ${D.dled.open.symbol} from ${D.dled.open.entryPrice} · dip desk ${usd(dp)}` : `${dt.length} dip trades · ${usd(dp)} · waiting for a dip in an uptrend` }; }
+  { const dt = D.dled?.trades || [], dp = dipPnl(); rows.quinn = { base: 1100, score: clamp(85 + dp * 4 - (D.dled?.open && !(D.dcfg?.symbols || []).includes(D.dled.open.symbol) ? 40 : 0)), why: D.dled?.open ? `Ledger: ${D.dled.open.symbol} from ${D.dled.open.entryPrice} · dip desk ${usd(dp)}` : `${dt.length} dip trades · ${usd(dp)} · waiting for a dip in an uptrend` }; }
   const started = !!D.pled?.updatedAt;
   rows.sim = { base: 900, score: D.spp ? clamp(freshScore(ageMin(D.spp.updatedAt), 30, 3 * 1440)) : 70, why: D.spp ? `Spread desk (paper): ${(D.spp.leaderboard || [{}])[0].trades || 0} closed, ${(D.spp.leaderboard || [{}])[0].open || 0} open` : 'Re-hired: spread desk starts on GitHub today' };
   rows.nova = { base: 700, score: D.news ? clamp(freshScore(ageMin(D.news.generatedAt), 30, 3 * 1440)) : 70, why: D.news ? `${D.news.headlinesLast6h} headlines read · mood ${D.news.marketMood}` : 'New hire: starts reading at the open' };
@@ -486,9 +468,9 @@ const routines = {
   async claude(a) {
     await wander(a, [[3.9, 4.6], [4.4, 4.4], [3.5, 4.8]]);
     const p = payroll(), w = p.wk; await waitFree(a);
-    if (Math.random() < .5) await say(a, w.verdict === 'profit' ? `We made ${usd(w.usd)} this week. Full paychecks plus bonus. 🎉` : w.verdict === 'loss' ? `We lost ${usd(w.usd)} this week. No paychecks until we're back in profit.` : `Flat week so far: half pay. Protect capital, then earn.`, 3600);
+    if (Math.random() < .5) await say(a, `This week’s ledger estimate: ${usd(w.usd)}. Not verified by the broker.`, 3600);
     else if (Math.random() < .5) { const room = pick(['research', 'trading', 'risk', 'vault', 'diagnostics']); const r = ROOMS[room]; await waitFree(a); a.busy++; try { await walkTo(a, (r.x0 + r.x1) / 2 + rnd(-.8, .8), (r.y0 + r.y1) / 2 + rnd(-.5, .5), 'Spot-checking ' + r.short); await say(a, pick(['Show me the numbers.', 'Are we following the rules?', 'What did we learn today?', 'Every trade has a reason, right?']), 2400); await goHome(a); } finally { a.busy--; } }
-    else if (D.ocfg?.promotion?.active) await say(a, `I approved Sim's <b>${esc(D.ocfg.promotion.strategyName)}</b> research for live trading. It auto-reverts if it loses.`, 3800);
+    else if (D.ocfg?.promotion?.active) await say(a, `The settings mention <b>${esc(D.ocfg.promotion.strategyName)}</b>. That's not proof of trading.`, 3800);
     else { const lb = (D.pled?.leaderboard || []).filter(r => r.desk === 'options').sort((x, y) => y.trades - x.trades)[0]; await say(a, lb && lb.trades ? `Watching the Paper Lab: ${esc(lb.name)} has ${lb.trades}/20 trades toward approval.` : (D.audit ? `Audit: ${esc(D.audit.ceo.summary)}.` : 'Waiting on the first management audit.'), 3800); }
   },
   async atlas(a) {
@@ -496,16 +478,16 @@ const routines = {
     const h = D.health, room = pick(['research', 'diagnostics', 'freedom', 'trading', 'risk', 'vault']);
     const lines = {
       research: [['a', `Analyst, what's the market mood?`], ['b', `${esc(D.latest?.regime?.label || 'Unclear')}: ${esc(D.latest?.regime?.detail || 'no regime yet')}.`]],
-      diagnostics: [['a', 'Medic, are we healthy?'], ['b', botHealth().ok ? `ClaudeBot is <b>healthy</b>. The old Teststock engine is ${esc((h?.status || '?').toLowerCase())}, but it's locked and we don't use it.` : `ClaudeBot needs a look: ${esc(botHealth().issues.join(', '))}.`]],
+      diagnostics: [['a', 'Medic, how are the logs?'], ['b', botHealth().ok ? `ClaudeBot logs checked. Teststock reports ${esc(h?.status || 'unknown')} separately.` : `ClaudeBot needs a look: ${esc(botHealth().issues.join(', '))}.`]],
       freedom: [['a', 'Planner, how far to $10k a month?'], ['b', `At ${freedomPlan().annualReturn}%/yr we'd need ${money(freedomPlan().requiredCapital)}. We're ${freedomPlan().progress.toFixed(2)}% there.`]],
-      trading: [['a', 'Desk, anything open?'], ['b', livePos().length ? `Yes: ${esc(livePos().join(' and '))}.` : (paperSpread() ? `Real money: all cash. Paper only: ${esc(paperSpread())}.` : 'All cash. Nothing passes the checks yet.')]],
-      risk: [['a', 'Guard, are new trades allowed today?'], ['b', blackoutToday() ? `No new spreads today: ${esc(blackoutToday())}.` : (D.sig?.regime?.riskOff ? 'Crypto is risk-off. Options only if every check passes.' : 'Allowed, if every check passes.')]],
+      trading: [['a', 'Desk, any open entries?'], ['b', livePos().length ? `Ledger: ${esc(livePos().join(' and '))}. Not verified.` : 'No entries reported. Check the broker for holdings.']],
+      risk: [['a', 'Guard, is a signal an order?'], ['b', 'No. Check Robinhood for submissions and fills.']],
       vault: [['a', 'Ledger, how are the books?'], ['b', `Crypto ${pct(cryptoIdx() - 100)}, options ${usd(optPnl())} over ${(D.oled?.trades || []).length} spreads.`]],
     }[room];
     const target = { research: R.analyst, diagnostics: R.medic, freedom: R.planner, trading: R.options, risk: R.guard, vault: R.ledger }[room];
     await visit(a, target, lines);
     await sleep(rnd(2000, 5000));
-    await waitFree(a); await say(a, `ClaudeBot <b>${botHealth().status.toLowerCase()}</b> · trading today: ${tradingToday()[0].toLowerCase()} · market ${esc(D.latest?.regime?.label || '–')}.`, 3200);
+    await waitFree(a); await say(a, `ClaudeBot <b>${botHealth().status.toLowerCase()}</b> · options schedule: ${tradingToday()[0].toLowerCase()} · market ${esc(D.latest?.regime?.label || '–')}.`, 3200);
   },
   async scout(a) {
     // crypto is switched off, so Scout scouts dips for the live Dip desk instead
@@ -514,7 +496,7 @@ const routines = {
     await waitFree(a); await say(a, dw.length ? `Dip watch on ${dw.length} ETFs, updated ${ago(D.scan.generatedAt)}.` : 'Dip watch starts after tonight\'s scan.', 2500);
     if (Math.random() < .6) await visit(a, R.quinn, [
       ['a', near ? `Closest to a dip buy: <b>${esc(near.symbol)}</b>, needs about −${near.dropNeededPct}% (under ${near.rsiTrigger}).` : 'No ETF is close to a dip buy right now.'],
-      ['b', near && near.dropNeededPct <= 1 ? 'Good, I\'ll be ready at the 2:14 and 2:44 checks.' : 'Thanks. I only buy at the close when the rule says so.']]);
+      ['b', near && near.dropNeededPct <= 1 ? 'Good, I\'ll be ready at the 2:14 and 2:44 checks.' : 'Thanks. Only the broker can verify a trade.']]);
     else await visit(a, R.analyst, [['a', mv ? `Today's top mover in our universe: <b>${esc(mv.symbol)}</b> ${mv.dayPct > 0 ? '+' : ''}${mv.dayPct}%.` : 'Movers list arrives after the close.'], ['b', 'Noted for the research wall.']]);
   },
   async analyst(a) {
@@ -530,35 +512,35 @@ const routines = {
     const stale = Object.keys(f).filter(k => mx[k] != null && f[k] > mx[k]);
     await wander(a, [[11.0, 1.9], [12.0, 1.9], [13.4, 4.4]]);
     await waitFree(a); await say(a, botHealth().ok ? `ClaudeBot checks out ✓${stale.length ? ` (old engine has ${stale.length} stale feeds, not ours)` : ''}.` : `ClaudeBot issue: ${esc(botHealth().issues[0])}.`, 3000);
-    if (Math.random() < .55) await visit(a, R.options, [['a', 'Checking the Robinhood link…'], ['b', 'Broker state gets verified live on every run.']]);
+    if (Math.random() < .55) await visit(a, R.options, [['a', 'Can this page confirm an order?'], ['b', 'No. The logs are not broker records.']]);
     else await visit(a, R.atlas, [['a', botHealth().ok ? 'ClaudeBot pipelines are all healthy.' : `ClaudeBot issue: ${esc(botHealth().issues[0])}.`], ['b', 'Keep watching it.']]);
   },
   async planner(a) {
     const p = freedomPlan();
     await wander(a, [[16.4, 2.4], [18.4, 4.3], [16.2, 4.4]]);
     await waitFree(a); await say(a, `Goal ${money(p.monthlyIncome)}/mo needs ${money(p.requiredCapital)} at a ${p.withdrawalRate}% withdrawal rate.`, 3400);
-    if (Math.random() < .6) await visit(a, R.ledger, [['a', 'What did trading add this week?'], ['b', `Realized options ${usd(optPnl())}; crypto ${pct(cryptoIdx() - 100)}.`], ['a', 'Small steps. Contributions matter more than returns right now.']]);
+    if (Math.random() < .6) await visit(a, R.ledger, [['a', 'What did trading add this week?'], ['b', `Ledger estimate: options ${usd(optPnl())}; crypto ${pct(cryptoIdx() - 100)}.`], ['a', 'Small steps. Contributions matter more than returns right now.']]);
     else await visit(a, R.atlas, [['a', `Scenario at 7%/yr: ${money(p.scenarios.find(s => s.annualReturn === 7)?.value)} in ${p.months} months.`], ['b', 'Keep the plan honest.']]);
   },
   async options(a) {
     await wander(a, [[5.5, 10.9], [6.2, 11.6]]);
     const lo = (D.oled?.runs || []).slice(-1)[0], p = D.oled?.open;
-    await waitFree(a); await say(a, p ? `Short ${esc(p.label)} for ${p.credit}. Max loss $${p.maxLossUsd}.` : (lo ? `Last scan ${ago(lo.t)}: ${esc(lo.detail)}` : 'Scanning SPY, DIA, KRE, IWM and XLF from 9:00 to 1:30 CT.'), 3800);
-    await visit(a, R.guard, p ? [['a', `How's ${esc(p.underlying)} looking?`], ['b', `Take-profit order rests at ${(p.credit * .35).toFixed(2)}. I'll pull us out at ${(p.credit * 2.5).toFixed(2)} or under ${p.shortStrike}.`]]
-      : [['a', 'Can I sell a spread today?'], ['b', blackoutToday() ? `Not today: ${esc(blackoutToday())}.` : 'Only within a penny of mid, with max loss under ~$85.']]);
+    await waitFree(a); await say(a, p ? `Ledger: ${esc(p.label)}, credit ${p.credit}. Max loss $${p.maxLossUsd}.` : (lo ? `Last scan ${ago(lo.t)}: ${esc(lo.detail)}` : 'Scanning SPY, DIA, KRE, IWM and XLF from 9:00 to 1:30 CT.'), 3800);
+    await visit(a, R.guard, p ? [['a', `How's ${esc(p.underlying)} looking?`], ['b', 'An exit rule is not proof of a resting order.']]
+      : [['a', 'What does a check prove?'], ['b', 'A request does not confirm a trade.']]);
   },
   async guard(a) {
     if (Math.random() < .5) return checkin(a);
     await waitFree(a); a.busy++;
-    try { await walkTo(a, rnd(3, 17), rnd(6.75, 7.25), 'Patrolling the hall'); await say(a, pick(['Exits before entries. Always.', 'One spread at a time.', 'No averaging down.', 'Cash is a position.', blackoutToday() ? 'Event day: no new spreads.' : 'Every order gets a fresh broker check.']), 2400); await goHome(a); }
+    try { await walkTo(a, rnd(3, 17), rnd(6.75, 7.25), 'Patrolling the hall'); await say(a, pick(['Exits before entries. Always.', 'One spread at a time.', 'No averaging down.', 'Cash is a position.', blackoutToday() ? 'Event day: no new spreads.' : 'Check orders at the broker.']), 2400); await goHome(a); }
     finally { a.busy--; }
     await sleep(rnd(3000, 7000));
   },
   async quinn(a) {
     await wander(a, [[21.9, 2.8], [23.8, 4.6], [21.2, 4.6]]);
     const o = D.dled?.open, lr = (D.dled?.runs || []).slice(-1)[0]; await waitFree(a);
-    await say(a, o ? `Holding $${o.usd} of ${esc(o.symbol)} from ${o.entryPrice}. ${esc(exitOutlook(o))}` : (lr ? `Dip desk: ${esc(lr.detail)}` : 'Dip desk is live: I buy SPY, QQQ, DIA or IWM after a sharp dip in an uptrend.'), 3600);
-    if (Math.random() < .5) await visit(a, R.guard, [['a', 'Dip desk check: $25 per trade, one at a time, 5% stop.'], ['b', 'Approved. Stay inside those limits.']]);
+    await say(a, o ? `Dip ledger: ${esc(o.symbol)} at ${px(o.entryPrice)}. Not verified.` : (lr ? `Last dip log: ${snapshotTime(lr.t)}.` : 'Watching for dip signals.'), 3600);
+    if (Math.random() < .5) await visit(a, R.guard, [['a', 'Does reaching a price level prove a fill?'], ['b', 'No, a fill needs broker evidence.']]);
     else await visit(a, R.analyst, [['a', D.dbt ? `Backtest held up: ${D.dbt.combosWithPositiveTest} settings profitable on unseen 2025–26 data.` : 'Researching the next strategy.'], ['b', "Good. Keep the evidence coming. Rising markets flatter dip-buying."]]);
   },
   async nova(a) {
@@ -566,7 +548,7 @@ const routines = {
     await wander(a, [[8.6, 4.4], [9.2, 5.0]]);
     await waitFree(a);
     await say(a, f.length ? `News veto: <b>${esc(f[0][0])}</b>, ${esc(f[0][1])}.` : h ? `Mood is <b>${esc(n.marketMood)}</b>. Latest: ${esc(h.headline.slice(0, 90))}` : 'Reading the news feed every 5 minutes.', 4200);
-    await visit(a, R.quinn, [['a', f.length ? 'Skip new buys in the flagged fund today.' : 'Nothing severe in the news. Bad headlines alone are not a veto.'], ['b', 'Got it. Exits always run.']]);
+    await visit(a, R.quinn, [['a', f.length ? 'Skip new buys in the flagged fund today.' : 'Nothing severe in the news. Bad headlines alone are not a veto.'], ['b', 'Got it. Exits still need verification.']]);
   },
   async vega(a) {
     const o = D.osp, lb = (o?.leaderboard || []).filter(r => r.id !== 'notrade'), best = lb[0], fc = o?.forecast;
@@ -708,9 +690,9 @@ setTimeout(() => $('hint').style.opacity = 0, 9000);
 function renderWalls() {
   const h = D.health;
   const bh = botHealth(); lobbyT[1].textContent = 'CLAUDEBOT ' + bh.status; lobbyT[1].setAttribute('fill', bh.ok ? '#3ddc84' : '#f5c451');
-  lobbyT[2].textContent = 'Trading today: ' + tradingToday()[0]; lobbyT[3].textContent = 'Market: ' + (D.latest?.regime?.label || '–') + ' · ' + (D.latest?.action || '');
+  lobbyT[2].textContent = 'Options hours: ' + tradingToday()[0]; lobbyT[3].textContent = 'Market: ' + (D.latest?.regime?.label || '–') + ' · ' + (D.latest?.action || '');
   { const bt = D.dbt?.chosenOnTrain?.test, o = D.dled?.open, tr = D.dled?.trades || [];
-    stratT[1].textContent = o ? `HOLDING ${o.symbol} @ ${o.entryPrice}` : 'WAITING FOR A DIP';
+    stratT[1].textContent = o ? `LEDGER ${o.symbol} @ ${o.entryPrice}` : 'WAITING FOR A DIP';
     stratT[2].textContent = `${tr.length} trades · ${usd(dipPnl())}`;
     stratT[3].textContent = bt ? `Backtest 25-26: ${bt.winRatePct}% wins` : '';
     stratT[4].textContent = bt ? `avg ${bt.avgTradePct}%/trade · PF ${bt.profitFactor}` : ''; }
@@ -754,8 +736,8 @@ function agentStatus(a) {
     case 'analyst': return ['work', (D.latest?.regime?.label || 'Researching')];
     case 'medic': return botHealth().ok ? ['ok', 'ClaudeBot healthy'] : ['warn', 'ClaudeBot: check'];
     case 'planner': return ['work', 'Planning'];
-    case 'crypto': return D.led?.open ? ['hold', 'Holding ' + D.led.open.symbol] : ['', 'Idle · cash'];
-    case 'options': return D.bled?.open ? ['hold', 'Holding ' + D.bled.open.label] : D.oled?.open ? ['', 'Paper spread'] : blackoutToday() ? ['warn', 'Event pause'] : ['', 'Idle'];
+    case 'crypto': return D.led?.open ? ['hold', 'Ledger: ' + D.led.open.symbol] : ['', 'No entry reported'];
+    case 'options': return D.bled?.open ? ['hold', 'Ledger: ' + D.bled.open.label] : D.oled?.open ? ['', 'Paper spread'] : blackoutToday() ? ['warn', 'Event pause'] : ['', 'Idle'];
     case 'guard': return D.sig?.regime?.riskOff ? ['warn', 'Risk-off'] : ['ok', 'Watching'];
     case 'ledger': return ['ok', 'Books balanced'];
     case 'nova': { const f = Object.keys(D.news?.flags || {}); return f.length ? ['warn', `News veto: ${f.join(', ')}`] : ['work', D.news ? `Market mood: ${D.news.marketMood}` : 'Reading the news']; }
@@ -784,8 +766,8 @@ function updateStatuses() {
 }
 setInterval(updateStatuses, 500);
 /* ============================== at a glance: the plain-language summary ============================== */
-// Restates the bot's published records in everyday words. Nothing here is broker-verified unless
-// D.privateBroker is set; the full provenance cards stay available under "All status details".
+// Published ledger entries are not broker evidence. The full provenance cards
+// stay available under "All status details".
 const RUN_TIMES_CT = [[8, 44], [9, 44], [10, 14], [11, 14], [12, 14], [13, 14], [14, 14], [14, 44]];
 const MARKET_HOLIDAYS = new Set(['2026-11-26', '2026-12-25', '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24']);
 const ctNow = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' }));
@@ -824,75 +806,74 @@ function paperByDesk() {
   }).sort((a, b) => b.n - a.n);
 }
 function positionBlock(p, many) {
-  const o = (D.gate?.outlook?.positions || []).find(x => x.symbol === p.symbol && x.entryPrice === p.entryPrice);
+  const o = (Array.isArray(D.gate?.outlook?.positions) ? D.gate.outlook.positions : []).find(x => x?.symbol === p.symbol && x.entryPrice === p.entryPrice);
   const entry = p.entryPrice, now = o?.lastPrice ?? p.mark?.price ?? null, sell = o?.sellAt?.price ?? null;
   const stop = o?.stopPrice ?? Math.floor(entry * (100 - (D.dcfg?.exit?.stopPct ?? 5))) / 100;
   const chg = now != null ? 100 * (now / entry - 1) : null;
   const pts = [stop, entry, now, sell].filter(v => v != null), lo = Math.min(...pts), hi = Math.max(...pts);
   const at = v => (hi > lo ? Math.max(0, Math.min(100, 100 * (v - lo) / (hi - lo))) : 50).toFixed(1);
   const reached = sell != null && now != null && (o?.sellAt?.orHigher ? now >= sell : now > sell);
-  const track = `<div class="trk" role="img" aria-label="${esc(`${p.symbol}: stops out at ${px(stop)}, bought at ${px(entry)}, now ${px(now)}${sell != null ? ', sells at ' + px(sell) : ''}`)}">
+  const track = `<div class="trk" role="img" aria-label="${esc(`${p.symbol}: stop level ${px(stop)}, ledger entry ${px(entry)}, snapshot ${px(now)}${sell != null ? ', exit level ' + px(sell) : ''}`)}">
       ${now != null ? `<i class="trk-seg ${chg < 0 ? 'down' : ''}" style="left:${Math.min(at(entry), at(now))}%;width:${Math.abs(at(now) - at(entry)).toFixed(1)}%"></i>` : ''}
       <i class="trk-mk stop" style="left:${at(stop)}%"></i><i class="trk-mk buy" style="left:${at(entry)}%"></i>${sell != null ? `<i class="trk-mk sell" style="left:${at(sell)}%"></i>` : ''}${now != null ? `<i class="trk-mk now" style="left:${at(now)}%"></i>` : ''}
     </div>
     <dl class="trk-key">
-      <div><dt><i class="trk-mk stop"></i>Stops out at</dt><dd>${px(stop)}</dd></div>
-      <div><dt><i class="trk-mk buy"></i>Bought at</dt><dd>${px(entry)}</dd></div>
-      <div><dt><i class="trk-mk now"></i>Now</dt><dd>${px(now)}</dd></div>
-      <div><dt><i class="trk-mk sell"></i>${sell == null ? 'Sells' : o.sellAt.orHigher ? 'Sells at' : 'Sells above'}</dt><dd>${sell == null ? 'by its rule' : px(sell)}</dd></div>
+      <div><dt><i class="trk-mk stop"></i>Stop level</dt><dd>${px(stop)}</dd></div>
+      <div><dt><i class="trk-mk buy"></i>Ledger entry</dt><dd>${px(entry)}</dd></div>
+      <div><dt><i class="trk-mk now"></i>Snapshot</dt><dd>${px(now)}</dd></div>
+      <div><dt><i class="trk-mk sell"></i>${sell == null ? 'Exit' : o.sellAt.orHigher ? 'Exit level' : 'Exit above'}</dt><dd>${sell == null ? 'by its rule' : px(sell)}</dd></div>
     </dl>`;
   const next = [];
   if (!o) next.push(exitOutlook(p));
-  else if (o.boughtThisSession) next.push('Bought today, so sell checks start next session.');
-  else if (reached) next.push('The published quote reached the modeled exit level. Check Robinhood independently; no order was submitted by this dashboard.');
+  else if (o.boughtThisSession) next.push('Entry logged this session. Exit checks start next session.');
+  else if (reached) next.push('Exit level reached in the snapshot. A sale is not verified.');
   else if (sell != null && now != null) next.push(`Needs ${pct(100 * (sell / now - 1), 1)} to reach the sell level (${o.sellAt.why}).`);
   if (o?.later && !reached) next.push(`If the price holds, the sell level drops to about ${px(o.later.price)} on ${shortDay(o.later.session)}.`);
-  if (o?.timeLimit) next.push(`Modeled holding deadline: ${shortDay(o.timeLimit)}.`);
+  if (o?.timeLimit) next.push(`Rule deadline: ${shortDay(o.timeLimit)}.`);
   return `${many ? `<h4 class="g-sym">${esc(p.symbol)}</h4>` : ''}
-    <p class="g-sub">Bought ${shortDay(p.enteredAt)}.${chg == null ? '' : ` <span class="${cls(chg)}">${chg >= 0 ? 'Up' : 'Down'} ${Math.abs(chg).toFixed(1)}%</span> since then.`}</p>
+    <p class="g-sub">Entry logged ${shortDay(p.enteredAt)}. Price snapshot: ${snapshotTime(o?.lastPrice != null ? D.gate.generatedAt : p.mark?.t)}.${chg == null ? '' : ` <span class="${cls(chg)}">${chg >= 0 ? 'Up' : 'Down'} ${Math.abs(chg).toFixed(1)}%</span> since then.`}</p>
     ${track}<ul class="g-next">${next.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
 }
 function renderGlance() {
   const el = $('glance'); if (!el) return;
-  if (!D.dled) { el.innerHTML = `<div class="g-panel g-now"><p class="g-sub">Loading the bot's latest records…</p></div>`; return; }
+  const evidence = evidencePanel(D);
+  if (!D.dled) {
+    el.innerHTML = evidence + '<div class="g-panel">Ledger unavailable. Positions and returns: Not verified.</div>';
+    return;
+  }
   const ps = dipPositions(), opt = D.bled?.open, mk = marketState(), ma = madeAllTime(), vb = D.privateBroker;
   const names = [...ps.map(p => p.symbol), ...(opt ? [opt.label] : [])];
-  const title = names.length ? 'Published ledger: ' + (names.length > 2 ? names.slice(0, -1).join(', ') + ' and ' + names.slice(-1) : names.join(' and ')) : 'No open positions in the published ledger';
-  const priceAge = D.gate?.generatedAt ? `Prices as of ${ago(D.gate.generatedAt)}. ` : '';
+  const title = names.length ? 'Ledger: ' + names.join(', ') : 'No open entries reported';
   const hero = `<div class="g-panel g-now">
     <div class="g-head"><h2 class="g-title">${esc(title)}</h2><span class="g-chip ${mk.k}">${mk.label}</span></div>
-    ${ps.length ? ps.map(p => positionBlock(p, ps.length > 1)).join('') : `<p class="g-sub">This ledger is not a live brokerage reading. The scanner can flag setups for paper research.</p>`}
-    <p class="g-note">${priceAge}Next scheduled check ${nextCheck()}.</p></div>`;
+    <p class="g-sub"><b>Holdings: Not verified.</b> These are ledger entries and rule levels, not live quotes or confirmed orders.</p>
+    ${ps.map(p => positionBlock(p, ps.length > 1)).join('')}
+    <p class="g-note">Next scheduled check ${nextCheck()}. A schedule does not confirm a run.</p></div>`;
   const closed = vb ? vb.realizedPnlUsd : ma.closed, open = vb ? vb.unrealizedPnlUsd : ma.open;
-  const nClosed = (D.dled?.trades || []).length + liveSpreadTrades().length;
-  const money = `<div class="g-panel"><h3>${vb ? 'Private broker P&amp;L' : 'Published ledger estimates · not broker-confirmed'}</h3>
-    <div class="g-two"><div><span class="g-num ${cls(closed)}">${usd(closed)}</span><span class="g-cap">${nClosed} finished trade${nClosed === 1 ? '' : 's'}</span></div>
-    <div><span class="g-num ${cls(open)}">${usd(open)}</span><span class="g-cap">${names.length ? 'still open, not sold yet' : 'nothing open'}</span></div></div>
-    ${D.score?.trades?.length ? `<div class="g-vs"><span>Same money, same days, if it had just…</span><div><b>sat in SPY</b><em class="${cls(D.score.totals.spy)}">${usd(D.score.totals.spy)}</em></div><div><b>sat in savings (${D.score.savingsApyPct}%)</b><em class="${cls(D.score.totals.savings)}">${usd(D.score.totals.savings)}</em></div><p>${esc(D.score.verdict)}</p></div>` : ''}
-    <p class="g-note">${vb ? `Checked against Robinhood at ${new Date(vb.verifiedAt).toLocaleTimeString()}.` : `From the bot's own records, not a Robinhood statement. Your Robinhood app has the exact figures.`}</p></div>`;
-  // Is it working?
+  const money = `<div class="g-panel"><h3>${vb ? 'Broker P&L · private snapshot' : 'Ledger estimates · Not verified'}</h3>
+    <div class="g-two"><div><span class="g-num ${cls(closed)}">${usd(closed)}</span><span class="g-cap">${vb ? 'Realized' : 'Closed entries'}</span></div>
+    <div><span class="g-num ${cls(open)}">${usd(open)}</span><span class="g-cap">${vb ? 'Unrealized' : 'Open entries'}</span></div></div>
+    ${D.score?.trades?.length ? `<div class="g-vs"><span>Ledger comparison · simulated alternatives</span><div><b>Held SPY</b><em class="${cls(D.score.totals.spy)}">${usd(D.score.totals.spy)}</em></div><div><b>Savings (${esc(D.score.savingsApyPct)}%)</b><em class="${cls(D.score.totals.savings)}">${usd(D.score.totals.savings)}</em></div><p>${esc(D.score.verdict)}</p></div>` : ''}
+    <p class="g-note">${vb ? `Account totals as of ${snapshotTime(vb.verifiedAt)}. These do not verify individual orders.` : 'Dip ledger and live-tagged spreads only, plus available open marks. Not an account statement.'}</p></div>`;
   const runs = [...(D.dled?.runs || []), ...(D.bled?.runs || []), ...(D.led?.runs || []), ...(D.oled?.runs || [])].sort((a, b) => new Date(b.t) - new Date(a.t));
-  const runAge = runs[0] ? ageMin(runs[0].t) : Infinity, err = runs.find(r => r.action === 'error' && ageMin(r.t) < 1440);
-  const gateAge = D.gate?.generatedAt ? ageMin(D.gate.generatedAt) : Infinity;
+  const runAge = ageMin(runs[0]?.t), err = runs.find(r => r.action === 'error' && ageMin(r.t) < 1440);
   const checks = [];
-  checks.push(err ? ['warn', 'Trading runs', `A run hit a problem ${ago(err.t)}: ${String(err.detail || '').slice(0, 140)}`]
-    : mk.k === 'open' && runAge > 130 ? ['warn', 'Trading runs', `The last run was ${ago(runs[0]?.t)}, later than expected.`]
-    : ['ok', 'Trading runs', `Last ran ${runs[0] ? ago(runs[0].t) : 'not yet'}.`]);
-  checks.push(mk.k === 'open' && gateAge > 25 ? ['warn', 'Price checks', `Last check was ${ago(D.gate?.generatedAt)}; they should come every 5 minutes.`]
-    : ['ok', 'Price checks', mk.k === 'open' ? `Every 5 minutes. Last one ${ago(D.gate?.generatedAt)}.` : 'Every 5 minutes while the market is open.']);
+  checks.push(err ? ['warn', 'Ledger', `An error was logged at ${snapshotTime(err.t)}.`]
+    : !(runAge >= 0 && runAge <= 130) ? ['warn', 'Last log', `${snapshotTime(runs[0]?.t)} · Recent activity not verified.`]
+    : ['ok', 'Last log', snapshotTime(runs[0]?.t)]);
   if (D.audit) {
     const all = D.audit.reports.flatMap(r => r.checks || []), passed = D.audit.reports.reduce((a, r) => a + r.passed, 0), total = D.audit.reports.reduce((a, r) => a + r.total, 0);
     const bad = all.find(c => c.status === 'fail') || all.find(c => c.status === 'warn');
     checks.push([all.some(c => c.status === 'fail') ? 'bad' : bad ? 'warn' : 'ok', 'Safety checks', `${passed} of ${total} pass.${bad ? ` Open item: ${bad.detail}.`.replace(/\.\.$/, '.') : ''}`]);
   }
-  const working = `<div class="g-panel"><h3>Is it working?</h3><ul class="g-checks">${checks.map(([st, name, detail]) => `<li><i class="g-ic ${st}" aria-hidden="true">${st === 'ok' ? '✓' : st === 'warn' ? '!' : '✕'}</i><div><b>${name}</b> <span>${esc(detail)}</span></div></li>`).join('')}</ul></div>`;
+  const working = `<div class="g-panel"><h3>Published checks · not broker activity</h3><ul class="g-checks">${checks.map(([st, name, detail]) => `<li><i class="g-ic ${st}" aria-hidden="true">${st === 'ok' ? '✓' : st === 'warn' ? '!' : '✕'}</i><div><b>${name}</b> <span>${esc(detail)}</span></div></li>`).join('')}</ul></div>`;
   // Practice trades
   const T = paperTotals(), desks = paperByDesk();
   const practice = `<details class="g-panel g-practice"><summary><span><b>Practice trades</b> with pretend money</span><span class="g-sum ${cls(T.pnl)}">${usd(T.pnl)}</span></summary>
     <p class="g-note">${T.n} practice trades so far, ${T.wp == null ? '–' : T.wp + '%'} of them winners. Each line is an experiment at real prices, and none of it is your money. A low score here means an idea was tested and did not earn a place.</p>
     ${desks.length ? `<table class="g-table"><thead><tr><th>Experiment</th><th>Trades</th><th>Winners</th><th>Result</th></tr></thead><tbody>${desks.map(d => `<tr><td>${esc(d.name)}</td><td class="mono">${d.n}</td><td class="mono">${d.wp == null ? '–' : d.wp + '%'}</td><td class="mono ${cls(d.pnl)}">${usd(d.pnl)}</td></tr>`).join('')}</tbody></table>` : ''}
     <p class="g-note"><a href="#research">Open the full scorecard in the Research Lab</a></p></details>`;
-  el.innerHTML = hero + money + working + practice;
+  el.innerHTML = evidence + hero + money + working + practice;
 }
 function renderKpis() {
   const h = D.health, lp = livePos(), open = lp.length;
@@ -910,9 +891,9 @@ function renderKpis() {
     ['Broker positions', D.privateBroker ? String(D.privateBroker.positionsCount) : 'NOT VERIFIED',
       D.privateBroker ? 'Count confirmed by private Robinhood reconciliation · no symbols published' : 'This site cannot read private holdings. Published-ledger positions below may not match Robinhood.', D.privateBroker ? 'up' : 'warn'],
     ['ClaudeBot health', botHealth().status, botHealth().ok ? 'scan ' + Math.round(botHealth().sigAge) + 'm · trader ' + Math.round(botHealth().runAge) + 'm ago' : botHealth().issues[0], botHealth().ok ? 'up' : 'warn'],
-    ['Order status', tradingToday()[0], tradingToday()[1] + (D.sig?.regime?.riskOff ? ' · crypto risk-off' : ''), tradingToday()[2]],
+    ['Options schedule', tradingToday()[0], tradingToday()[1] + (D.sig?.regime?.riskOff ? ' · crypto risk-off' : ''), tradingToday()[2]],
     ['Market', D.latest?.regime?.label || '–', 'call: ' + (D.latest?.action || '–'), /OFF/.test(D.latest?.regime?.label || '') ? 'down' : ''],
-    ['Published-ledger positions (verify at broker)', String(open), (lp.join(' · ') || 'all cash') + (paperSpread() ? ` · paper: ${paperSpread()}` : ''), open ? 'org' : ''],
+    ['Published-ledger positions (verify at broker)', String(open), (lp.join(' · ') || 'no entries reported') + (paperSpread() ? ` · paper: ${paperSpread()}` : ''), open ? 'org' : ''],
     ['Ledger-only gains (NOT broker confirmed)', `Closed ${usd(ma.closed)}\nOpen ${usd(ma.open)}`, `Today ${usd(mt.total)} modeled/recorded · excludes PAPER and unknown-tag options · crypto index is not cash P&L`, 'warn'],
     ['Simulated paper P&L (not actual cash)', usd(paperTotals().pnl), `${paperTotals().n} closed paper trades · options race counted once · not real money`, cls(paperTotals().pnl)],
     ['Paper win rate', paperTotals().wp == null ? '–' : paperTotals().wp + '%', `${paperTotals().open} paper trades open · could lose up to $${Math.round(paperTotals().risk)}`, paperTotals().wp == null ? '' : paperTotals().wp >= 60 ? 'up' : paperTotals().wp < 45 ? 'down' : 'warn'],
@@ -930,8 +911,8 @@ function renderJournal() {
   (D.dled?.runs || []).forEach(r => rows.push({ ...r, who: 'Dip', c: '#38bdf8', kind: 'dip' }));
   Object.values(D.pled?.strategies || {}).forEach(st => (st.runs || []).forEach(r => rows.push({ ...r, detail: `[${st.name}] ${r.detail}`, who: 'Paper', c: '#a3e635', kind: 'paper' })));
   rows.sort((a, b) => new Date(b.t) - new Date(a.t));
-  $('jsub').textContent = D.led?.startedAt ? `· ClaudeBot live since ${when(D.led.startedAt)}` : '';
-  if (jmode === 'tasks') { $('jlist').innerHTML = [['ClaudeBot trader', 'every hour :14', 'Crypto + options agents check Robinhood and act'], ['ClaudeBot price scan', 'every hour :04', 'GitHub Action: prices, setups, backtest'], ['Teststock intelligence', 'in-session', 'GitHub runner: research, health, triggers']].map(r => `<div class="jr"><span class="t">${r[1]}</span><span class="w">${r[0]}</span><span>${r[2]}</span></div>`).join(''); return; }
+  $('jsub').textContent = D.led?.startedAt ? `· Logs since ${when(D.led.startedAt)} · Not verified by Robinhood` : '';
+  if (jmode === 'tasks') { $('jlist').innerHTML = [['ClaudeBot trader', 'every hour :14', 'Scheduled review only. Not proof of a run or order.'], ['ClaudeBot price scan', 'every hour :04', 'GitHub Action: prices, setups, backtest'], ['Teststock intelligence', 'in-session', 'GitHub runner: research, health, triggers']].map(r => `<div class="jr"><span class="t">${r[1]}</span><span class="w">${r[0]}</span><span>${r[2]}</span></div>`).join(''); return; }
   const f = rows.filter(r => jmode === 'all' ? r.kind !== 'paper' : r.kind === jmode).slice(0, 12);
   $('jlist').innerHTML = f.map(r => `<div class="jr"><span class="t">${when(r.t)}</span><span class="w" style="color:${r.c}">${r.who}</span><span>${esc(r.detail)}</span></div>`).join('') || '<div class="jr"><span class="t">–</span><span></span><span>Nothing logged yet.</span></div>';
 }
@@ -1028,7 +1009,7 @@ const CONSOLES = {
   office() {
     return `<div class="ch"><h2>🏢 Whole office</h2><span class="who">Sixteen illustrated agents in ten rooms, led by Claude (CEO) · click a room to open it</span></div>
     <div class="cgrid">${ROOM_IDS.map(id => card(`${ROOMS[id].icon} ${ROOMS[id].name}`, `<p>${esc(ROOM_BLURB[id])}</p><p><a href="#${id}" style="color:var(--accent);font-weight:600;text-decoration:none">Open room →</a></p>`)).join('')}
-    ${card('How it works', '<p>GitHub scans prices and research every hour. The hourly ClaudeBot task checks Robinhood, follows the rules in its planners, places or skips trades, and publishes what it did. The office characters illustrate reported activity; their conversations are not proof that an autonomous agent ran. Use the audit and broker records for verification.</p>', 'span2')}</div>`;
+    ${card('How it works', '<p>GitHub scans prices and research every hour. An enabled ClaudeBot setting and a gate check do not prove the bot ran, placed an order or received a fill. The office characters illustrate reported activity; their conversations are not proof that an autonomous agent ran. Use the audit and broker records for verification.</p>', 'span2')}</div>`;
   },
   profitability() {
     const e = profitEvidence(), t = e.t, d = D.dailyProfit, op = D.optionAdmission;
@@ -1069,12 +1050,12 @@ const CONSOLES = {
     const h = D.health, r = D.latest?.regime;
     return `<div class="ch"><h2>🛋️ Lobby · Overview</h2><span class="who">Claude (CEO) and Atlas (COO)</span></div>
     <div class="cgrid">
-      ${card('ClaudeBot health', `<div class="big ${botHealth().ok ? 'up' : 'warn'}">${botHealth().status}</div><p>${botHealth().ok ? 'Published scan and journal checks are on schedule.' : esc(botHealth().issues.join(' · '))}</p><p>Trading today: <b>${tradingToday()[0]}</b> · ${esc(tradingToday()[1])}</p>`)}
+      ${card('ClaudeBot health', `<div class="big ${botHealth().ok ? 'up' : 'warn'}">${botHealth().status}</div><p>${botHealth().ok ? 'No issue flagged in the monitored logs. Broker activity: Not verified.' : esc(botHealth().issues.join(' · '))}</p><p>Options schedule: <b>${tradingToday()[0]}</b> · ${esc(tradingToday()[1])}</p>`)}
       ${card('Market regime', `<div class="big ${/OFF/.test(r?.label || '') ? 'down' : 'up'}">${esc(r?.label || '–')}</div><p>${esc(r?.detail || '')}</p><p>Today's call: <b>${esc(D.latest?.action || '–')}</b></p>`)}
-      ${card('ClaudeBot', `<div class="big ${cls(cryptoIdx() - 100)}">${pct(cryptoIdx() - 100)}</div><p>Crypto simulated/index snapshot; options ${usd(optPnl())} live-tagged ledger estimate (not broker-verified)</p><p>${livePos().length ? 'Open: ' + esc(livePos().join(' · ')) : 'No open position in the public ledger'}${paperSpread() ? ' · paper: ' + esc(paperSpread()) : ''}</p>`)}
-      ${card('Legacy Teststock engine (not ClaudeBot)', `<p>The older stock engine reports <b>${esc(h?.status || '–')}</b>. These are legacy research flags, not permission to place orders. Its reasons:</p><ul class="list">${(h?.reasons || []).map(x => li(esc(x), 'y')).join('') || li('Nothing blocking', 'g')}</ul>`, 'span2')}
+      ${card('ClaudeBot', `<div class="big ${cls(cryptoIdx() - 100)}">${pct(cryptoIdx() - 100)}</div><p>Crypto simulated/index snapshot; options ${usd(optPnl())} live-tagged ledger estimate (not broker-verified)</p><p>${livePos().length ? 'Ledger: ' + esc(livePos().join(' · ')) : 'No open ledger entries reported'}${paperSpread() ? ' · paper: ' + esc(paperSpread()) : ''}</p>`)}
+      ${card('Teststock · New-risk snapshot', `<p>${snapshotTime(h?.generatedAt)} · Separate from the ClaudeBot setting. See Trade status for input freshness and gate requests.</p><ul class="list">${(Array.isArray(h?.reasons) ? h.reasons : []).map(x => li(esc(x), 'y')).join('') || li('No reasons published')}</ul>`, 'span2')}
       ${orgCard()}
-      ${card('Up next', `<ul class="list">${li('Price scan: every hour at :04')}${li('ClaudeBot research check: historically hourly')}${li(blackoutToday() ? 'Options: no new spreads today (' + esc(blackoutToday()) + ')' : 'Options: research only', blackoutToday() ? 'y' : 'g')}</ul>`)}
+      ${card('Up next', `<ul class="list">${li('Price scan: every hour at :04')}${li('ClaudeBot trade check: every hour at :14')}${li(blackoutToday() ? 'Options: no new spreads today (' + esc(blackoutToday()) + ')' : 'Options: entries 9:00–1:30 CT', blackoutToday() ? 'y' : 'g')}</ul>`)}
     </div>`;
   },
   research() {
@@ -1106,12 +1087,12 @@ const CONSOLES = {
     const sigAge = D.sig ? (Date.now() - new Date(D.sig.generatedAt)) / 6e4 : null; const runs = [...(D.led?.runs || []), ...(D.oled?.runs || [])].sort((a, b) => new Date(b.t) - new Date(a.t));
     return `<div class="ch"><h2>🩺 Diagnostics</h2><span class="who">Medic watches data, runners and breakers</span></div>
     <div class="cgrid">
-      ${card('Legacy engine data freshness (age vs limit)', rows || '<div class="empty">No freshness data.</div>', 'span2')}
+      ${card('Teststock input ages at publication (minutes vs limit)', rows || '<div class="empty">No freshness data.</div>', 'span2')}
       ${card('Breakers & watchdogs', `<ul class="list">${li('Circuit breaker: <b>' + esc(h?.circuitBreaker || '–') + '</b>', h?.circuitBreaker === 'OK' ? 'g' : 'y')}${li('Data watchdog: <b>' + esc(h?.dataWatchdog || '–') + '</b>', h?.dataWatchdog === 'OK' ? 'g' : 'y')}${li('Drawdown risk: <b>' + esc(h?.drawdownRisk || '–') + '</b>', h?.drawdownRisk === 'NORMAL' ? 'g' : 'y')}${li('Broker link: <b>' + esc(h?.brokerMcp?.state || '–') + '</b>', 'y')}</ul>`)}
-      ${card('Legacy engine runner', `<div class="big ${h?.runner?.healthy ? 'up' : 'warn'}">${h?.runner?.healthy ? 'HEALTHY' : esc(h?.runner?.state || '–')}</div><p>${esc(h?.runner?.schedule || '')} · last seen ${h?.runner ? Math.round(h.runner.ageMinutes) + 'm ago' : '–'}</p>${h?.runner?.runUrl ? `<p><a href="${esc(h.runner.runUrl)}" style="color:var(--accent)">Latest run ↗</a></p>` : ''}`)}
+      ${card('Teststock runner', `<div class="big ${h?.runner?.healthy ? 'up' : 'warn'}">${h?.runner?.healthy ? 'HEALTHY' : esc(h?.runner?.state || '–')}</div><p>${esc(h?.runner?.schedule || '')} · last seen ${h?.runner ? Math.round(h.runner.ageMinutes) + 'm ago' : '–'}</p>${h?.runner?.runUrl ? `<p><a href="${esc(h.runner.runUrl)}" style="color:var(--accent)">Latest run ↗</a></p>` : ''}`)}
       ${card('ClaudeBot pipelines', `<ul class="list">${li('Price scan: ' + (sigAge == null ? '–' : Math.round(sigAge) + 'm old'), sigAge != null && sigAge < 75 ? 'g' : 'y')}${li('Trader: last run ' + (runs[0] ? ago(runs[0].t) : '–'), runs[0] && (Date.now() - new Date(runs[0].t)) < 2 * 36e5 ? 'g' : 'y')}${li('Options mode: <b>' + esc((D.oled?.mode || '–').toUpperCase()) + '</b>')}</ul>`)}
       ${tournamentHealthCard()}
-      ${card('Legacy engine blocking reasons', `<ul class="list">${(h?.reasons || []).map(x => li(esc(x), 'r')).join('') || li('None', 'g')}</ul>`)}
+      ${card('Teststock snapshot · blocking reasons', `<ul class="list">${(Array.isArray(h?.reasons) ? h.reasons : []).map(x => li(esc(x), 'r')).join('') || li('No reasons published')}</ul>`)}
     </div>`;
   },
   freedom() {
@@ -1127,10 +1108,10 @@ const CONSOLES = {
     return `<div class="ch"><h2>📈 Trading Floor</h2><span class="who">Published ledger activity; paper, unknown and broker-confirmed results are different</span></div>
     <div class="cgrid">
       ${liveOptionsCard()}
-      ${card('Crypto desk', cr?.open ? `<div class="big org">${esc(cr.open.symbol)}</div><p>Entry ${cr.open.entryPrice} · stop ${cr.open.stop} · target ${cr.open.target} · ${cr.open.allocationPct}% of account</p>` : `<div class="big">CASH</div><p>${s?.regime?.riskOff ? 'Bitcoin risk-off.' : s?.bestCandidate ? 'Setup: ' + esc(s.bestCandidate) : 'No coin passes every check.'} Max $15 per buy; stop placed at fill.</p>`)}
-      ${card('Options desk', lo?.open ? `<div class="big org">${esc(lo.open.label)}</div><p>Credit ${lo.open.credit} · max loss $${lo.open.maxLossUsd} · delta ${lo.open.shortDelta}</p>` : `<div class="big">NO SPREAD</div><p>${blackoutToday() ? 'Event pause: ' + esc(blackoutToday()) : 'Scans SPY, DIA, KRE, IWM, XLF 9:00–1:30 CT.'} Mode: <b>${esc((lo?.mode || '').toUpperCase())}</b></p>`)}
+      ${card('Crypto ledger · Not verified', cr?.open ? `<div class="big org">${esc(cr.open.symbol)}</div><p>Entry ${cr.open.entryPrice} · stop ${cr.open.stop} · target ${cr.open.target} · ${cr.open.allocationPct}% of account</p>` : `<div class="big">No entry reported</div><p>${s?.regime?.riskOff ? 'Bitcoin risk-off.' : s?.bestCandidate ? 'Setup: ' + esc(s.bestCandidate) : 'No coin passes every check.'} Stops are not verified.</p>`)}
+      ${card('Spread ledger · Not verified', lo?.open ? `<div class="big org">${esc(lo.open.label)}</div><p>Credit ${lo.open.credit} · max loss $${lo.open.maxLossUsd} · delta ${lo.open.shortDelta}</p>` : `<div class="big">NO SPREAD</div><p>${blackoutToday() ? 'Event pause: ' + esc(blackoutToday()) : 'Scans SPY, DIA, KRE, IWM, XLF 9:00–1:30 CT.'} Mode: <b>${esc((lo?.mode || '').toUpperCase())}</b></p>`)}
       ${card('Results since start', `<div class="big ${cls(cryptoIdx() - 100)}">${pct(cryptoIdx() - 100)}</div><p>crypto reference index (not broker dollars) · options live-tagged ledger estimate ${usd(optPnl())} (unverified)</p>`)}
-      ${card('Recent trades', t.length ? `<div class="scroll"><table><thead><tr><th>What</th><th>Source</th><th>Opened</th><th>Closed</th><th>Result</th><th>Why</th></tr></thead><tbody>${t.slice(0, 8).map(r => `<tr><td><b>${esc(r.w)}</b></td><td>${esc(r.source)}</td><td>${when(r.e)}</td><td>${when(r.x)}</td><td class="mono ${cls(r.c)}">${r.r}</td><td>${esc(r.why)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No closed trades yet. The bot only trades when every check passes.</div>', 'span3')}
+      ${card('Recent ledger entries', t.length ? `<div class="scroll"><table><thead><tr><th>What</th><th>Source</th><th>Opened</th><th>Closed</th><th>Result</th><th>Why</th></tr></thead><tbody>${t.slice(0, 8).map(r => `<tr><td><b>${esc(r.w)}</b></td><td>${esc(r.source)}</td><td>${when(r.e)}</td><td>${when(r.x)}</td><td class="mono ${cls(r.c)}">${r.r}</td><td>${esc(r.why)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No closed entries reported.</div>', 'span3')}
     </div>`;
   },
   risk() {
@@ -1138,7 +1119,7 @@ const CONSOLES = {
     const b = D.obt?.baseline, wf = D.obt?.walkForward || [], mc = D.obt?.monteCarlo;
     return `<div class="ch"><h2>🛡️ Risk Office</h2><span class="who">Guard enforces the rules before every order</span><a class="full" href="operations.html">Protection rules ↗</a></div>
     <div class="cgrid">
-      ${card('Crypto limits', `<ul class="list">${li('Max $' + (c?.risk?.maxPositionUsd ?? '–') + ' per buy, one coin at a time')}${li('Stop order placed the moment it fills')}${li('Skips coins where the rule lost money after ' + (c?.costs?.roundTripPct ?? '–') + '% costs')}${li('No new buys after a ' + (c?.risk?.dailyLossLimitPct ?? '–') + '% 24h drop')}</ul>`)}
+      ${card('Crypto limits', `<ul class="list">${li('Max $' + (c?.risk?.maxPositionUsd ?? '–') + ' per buy, one coin at a time')}${li('Stop rule at fill · order not verified')}${li('Skips coins where the rule lost money after ' + (c?.costs?.roundTripPct ?? '–') + '% costs')}${li('No new buys after a ' + (c?.risk?.dailyLossLimitPct ?? '–') + '% 24h drop')}</ul>`)}
       ${card('Options limits', `<ul class="list">${li('One $1-wide put spread at a time, quantity 1')}${li('Short delta ≤ ' + (o?.entry?.maxShortDelta ?? '–') + ', ~' + (o?.entry?.targetDte ?? '–') + ' days to expiry')}${li('Take profit at ' + (o?.exit?.takeProfitPctOfCredit ?? '–') + '%, stop at ' + (o?.exit?.stopAtMultipleOfCredit ?? '–') + '× credit')}${li('Pause ' + (o?.risk?.cooldownDaysAfterLoss ?? '–') + ' days after a loss; stop below $' + (o?.risk?.pauseBelowAccountValueUsd ?? '–'))}${li('Fills within a penny of mid, or no trade')}</ul>`)}
       ${card('No-new-trade days', up.length ? `<ul class="list">${up.map(([d, why]) => li(`<b>${d}</b> · ${esc(why)}`, d === todayCT() ? 'y' : '')).join('')}</ul>` : '<div class="empty">None scheduled.</div>')}
       ${card('Strategy stress test (modeled 2023–26)', b ? `<ul class="list">${li(`${b.trades} trades · ${b.winRatePct}% wins · avg ${usd(b.avgPnl)}/trade · profit factor ${b.profitFactor}`, 'g')}${wf.map(w => li(`Walk-forward ${w.year}: ${usd(w.outOfSample?.avgPnl)}/trade on unseen data`, (w.outOfSample?.avgPnl || 0) > 0 ? 'g' : 'r')).join('')}${D.obt?.costStress ? li('Doubling slippage turns it negative, so fills are capped near mid', 'y') : ''}${mc ? li(`Monte Carlo from $113: ${mc.account113.pctStuckOrPaused}% chance of stalling; from $300: ${mc.account300.pctStuckOrPaused}%`, 'y') : ''}</ul>` : '<div class="empty">Stress test not available.</div>', 'span3')}
@@ -1221,7 +1202,7 @@ function paperCard() {
   const body = b.length ? `<div class="scroll"><table><thead><tr><th>Paper strategy</th><th>Desk</th><th>Trades</th><th>Win %</th><th>P&amp;L</th><th>Profit factor</th><th>Now</th><th>What it tests</th></tr></thead><tbody>${b.map(r => { const st = S[r.id] || {};
       return `<tr><td><b>${esc(r.name)}</b>${r.promotionCandidate ? ' <span class="tag bull">PROMOTE?</span>' : ''}</td><td>${r.desk}</td><td class="mono">${r.trades}</td><td class="mono">${r.winRatePct ?? '–'}</td><td class="mono ${cls(r.pnlUsd)}">${usd(r.pnlUsd)}</td><td class="mono">${r.profitFactor ?? '–'}</td><td>${st.open ? '<span class="org">' + esc(st.open.label || st.open.symbol) + '</span>' : 'flat'}</td><td style="white-space:normal;color:var(--muted)">${esc(st.about || '')}</td></tr>`; }).join('')}</tbody></table></div>`
     : '<div class="empty">The Paper Lab starts with the next hourly run.</div>';
-  return card('🧪 Paper Lab · runs alongside live trading, no real money', `<p style="margin:0 0 10px">This archived Paper Lab contains historical research marks from retired Sim and Echo roles. Figures are simulated and not broker-verified. <b>No new strategy promotes to live automatically.</b> The active forward-only tournament requires independent observations, realistic cost modeling, and a separate approval before live consideration.</p>${body}<p>Updated ${L?.updatedAt ? ago(L.updatedAt) : 'never'}.</p>`, 'span3');
+  return card('🧪 Paper Lab · simulation, no real money', `<p style="margin:0 0 10px">This archived Paper Lab contains historical research marks from retired Sim and Echo roles. Figures are simulated and not broker-verified. <b>No new strategy promotes to live automatically.</b> The active forward-only tournament requires independent observations, realistic cost modeling, and a separate approval before live consideration.</p>${body}<p>Updated ${L?.updatedAt ? ago(L.updatedAt) : 'never'}.</p>`, 'span3');
 }
 function payrollCard() {
   const p = payroll(); const order = ['claude', 'atlas', 'analyst', 'guard', 'quinn', 'clio', 'dex', 'moxie', 'vega', 'sim', 'nova', 'scout', 'medic', 'ledger', 'planner', 'options'];
@@ -1254,18 +1235,13 @@ function planOut(p) {
       ${card('Milestones', `<ul class="list">${p.milestones.map(m => li(`${money(m.capital)} → ${money(m.monthlyIncome)}/mo ${m.achieved ? '· reached' : m.projected ? '· on track' : ''}`, m.achieved ? 'g' : m.projected ? 'y' : '')).join('')}</ul>`)}`;
 }
 function liveOptionsCard() {
-  const c = D.obc, led = D.bled, rules = Object.entries(c?.rules || {}).filter(([, r]) => r.enabled !== false && r.boardApproval?.approvalId);
-  if (!c) return '';
-  if (!c.enabled || !rules.length) return card('Options desk (real money)', '<div class="big">OFF</div><p>No option rule is trading real money.</p>');
-  const tr = (led?.trades || []).filter(t => t.rule), pnl = tr.reduce((a, t) => a + t.pnlUsd, 0), ps = led?.positions || (led?.open ? [led.open] : []), o = ps[0], x = c.exit || {}, rk = c.risk || {};
-  const what = { cheapStock: `A stock at $${c.rules.cheapStock?.maxStockPrice} or less: the call within ${c.rules.cheapStock?.strikeWithinPct}% of the price, about ${c.rules.cheapStock?.targetDte} days out`, index: `SPY, QQQ or IWM: the closest-to-the-price call about ${c.rules.index?.targetDte} days out` };
-  return card('Options desk (real money) · live by your order of Nov 11', `<div class="big ${o ? 'org' : ''}">${o ? esc(ps.map(p => p.label).join(', ')) : 'WAITING'}</div>
-    <p>${o ? ps.map(p => `${esc(p.label)} bought at ${p.entryPrice} on ${when(p.enteredAt)}.`).join(' ') : 'Nothing held. It checks all day and buys on a dip signal.'} ${tr.length} finished trade${tr.length === 1 ? '' : 's'}${tr.length ? ', ' + usd(pnl) : ''}.</p>
-    <ul class="list">${rules.map(([k, r]) => li(`<b>${esc(r.name || k)}.</b> ${esc(what[k] || '')}`, 'g')).join('')}
-    ${li(`Up to ${rk.maxOpenPositions} options at once, ${rk.cashIsTheCap ? 'each can use all free cash' : `each at most $${rk.maxPremiumUsd}`}. A losing trade can lose all of what was paid.`, 'y')}
-    ${li(`Sold when the stock is back above its ${x.bounceSma}-day average, falls ${x.stockStopPct}% from where it was at entry, or after ${x.maxHoldDays} trading days.`)}
-    ${li(`Each rule switches itself off after ${c.rollback?.afterTrades} finished trades if it is losing.`)}
-    ${li('Started ahead of its paper test: the evidence is tens of past trades, not hundreds. The research scorecard still says that evidence does not support new options risk; this desk runs on your order, and the paper desks keep measuring both ideas.', 'y')}</ul>`, 'span2');
+  const led = D.bled, ps = led?.positions || (led?.open ? [led.open] : []);
+  const entries = (led?.trades || []).filter(t => t.rule);
+  const pnl = entries.reduce((sum, t) => sum + t.pnlUsd, 0);
+  return card('ClaudeBot options · source setting', `<div class="big">${optionsSetting(D.obc)}</div>
+    <p>The setting is separate from Teststock’s new-risk snapshot. The gate requests a review, not an order.</p>
+    <p>${!led ? 'Ledger unavailable.' : `Ledger: ${ps.length ? esc(ps.map(p => p.label).join(', ')) : 'no open entries reported'}. ${entries.length} closed entries${entries.length ? ', estimated ' + usd(pnl) : ''}.`}</p>
+    <p>Orders, fills and positions: <b>Not verified</b>. Check Robinhood for broker records.</p>`, 'span2');
 }
 function optionsReportCard() {
   const r = D.optrep, rows = r?.rows || [];
@@ -1287,13 +1263,13 @@ function histCard() {
 CONSOLES.strategy = function () {
   const o = D.dled?.open, tr = D.dled?.trades || [], bt = D.dbt?.chosenOnTrain, c = D.dcfg;
   const wins = tr.filter(t => t.pnlUsd > 0).length;
-  return `<div class="ch"><h2>🧠 Strategy Lab</h2><span class="who">Quinn the Strategist runs the live Dip desk</span></div>
+  return `<div class="ch"><h2>🧠 Strategy Lab</h2><span class="who">Dip research and published ledger entries</span></div>
   <div class="cgrid">
-    ${card('Dip desk (LIVE)', o ? `<div class="big org">${esc(o.symbol)}</div><p>$${o.usd} bought at ${o.entryPrice} on ${when(o.enteredAt)}. ${esc(exitOutlook(o))}</p>` : `<div class="big">WAITING</div><p>Buys $${c?.risk?.positionUsd ?? 25} of SPY, QQQ, DIA or IWM in the last run before the close when RSI(2) &lt; ${c?.entry?.rsi2Below ?? 5} and it's above its 200-day average.</p>`)}
+    ${card('Dip desk · Not verified', o ? `<div class="big org">${esc(o.symbol)}</div><p>Ledger entry at ${px(o.entryPrice)} on ${when(o.enteredAt)}. ${esc(exitOutlook(o))}</p>` : '<p>No open entry reported.</p>')}
     ${card('Dip ledger results (NOT broker verified)', `<div class="big ${cls(dipPnl())}">${usd(dipPnl())}</div><p>${tr.length} ledger closures · ${wins} positive · ${tr.length - wins} nonpositive. Confirm against Robinhood before calling this real profit.</p>`)}
     ${card('Why we hired for this', bt ? `<ul class="list">${li(`Picked on 2023–24, then tested on unseen 2025–26: <b>${bt.test.trades} trades, ${bt.test.winRatePct}% wins, +${bt.test.avgTradePct}%/trade</b>, profit factor ${bt.test.profitFactor}`, 'g')}${li(`All ${D.dbt.combosWithPositiveTest} nearby settings were profitable out of sample`, 'g')}${li('Caveat: 2023–26 was mostly a rising market. A bear market will be harder; the 200-day filter keeps it out of downtrends.', 'y')}</ul>` : '<div class="empty">Backtest loading.</div>')}
     ${histCard()}
-    ${card('Dip trades', tr.length ? `<div class="scroll"><table><thead><tr><th>ETF</th><th>Bought</th><th>Sold</th><th>Entry</th><th>Exit</th><th>Result</th><th>Why</th></tr></thead><tbody>${tr.slice().reverse().map(t => `<tr><td><b>${t.symbol}</b></td><td>${when(t.enteredAt)}</td><td>${when(t.exitedAt)}</td><td class="mono">${t.entryPrice}</td><td class="mono">${t.exitPrice}</td><td class="mono ${cls(t.pnlUsd)}">${usd(t.pnlUsd)} (${pct(t.returnPct)})</td><td>${esc(t.reason)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No dip trades yet. Dips like this come a couple of times a month.</div>', 'span3')}
+    ${card('Dip ledger · Not verified', tr.length ? `<div class="scroll"><table><thead><tr><th>ETF</th><th>Opened</th><th>Closed</th><th>Entry</th><th>Exit</th><th>Result</th><th>Why</th></tr></thead><tbody>${tr.slice().reverse().map(t => `<tr><td><b>${t.symbol}</b></td><td>${when(t.enteredAt)}</td><td>${when(t.exitedAt)}</td><td class="mono">${t.entryPrice}</td><td class="mono">${t.exitPrice}</td><td class="mono ${cls(t.pnlUsd)}">${usd(t.pnlUsd)} (${pct(t.returnPct)})</td><td>${esc(t.reason)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No closed entries reported.</div>', 'span3')}
   </div>`;
 };
 CONSOLES.breakroom = function () {
@@ -1305,8 +1281,8 @@ CONSOLES.breakroom = function () {
     ${card('House rules', `<ul class="list">${li('Breaks are short: trading checks never wait for coffee')}${li('No talking about positions you can\'t back with evidence')}${li('Ping-pong losers refill the coffee 🏓')}</ul>`)}
   </div>`;
 };
-const ROOM_BLURB = { lobby: 'ClaudeBot health, the org chart, management audit and market regime.', research: 'Stock watchlist, Scout\'s dip watch and the 🧪 Paper Lab.', diagnostics: 'Data freshness, runners, breakers and pipelines.', freedom: 'Your financial-freedom planner and milestones.', trading: 'What the crypto and options desks hold and did.', risk: 'Every limit, event pause and the strategy stress test.', vault: 'The trade ledger, results and the 🎮 agent payroll.', strategy: 'Quinn, Clio the Historian, Moxie the moonshot scout and the live Dip desk: research, evidence, trades.', breakroom: 'Coffee, ping-pong and team morale.', profitability: 'Forward-test results, cost stress, broker proof and blockers to new live strategies.' };
-const TITLES = { office: ['Office', "What are ClaudeBot's agents doing right now?"], lobby: ['Lobby · Overview', 'The big picture'], research: ['Research Lab', 'What the agents are watching'], diagnostics: ['Diagnostics', 'Is everything healthy?'], freedom: ['Freedom Room', 'Planning the path to monthly income'], trading: ['Trading Floor', 'Positions and trades'], risk: ['Risk Office', 'The rules every order must pass'], vault: ['Vault · Ledger', 'Every trade on the record, plus the agent payroll game'], strategy: ['Strategy Lab', 'New ways to make money, tested before they trade'], breakroom: ['Break Room', 'Coffee, ping-pong and morale'], profitability: ['Profitability Control Center', 'Evidence, costs and broker-proof checks'] };
+const ROOM_BLURB = { lobby: 'ClaudeBot health, the org chart, management audit and market regime.', research: 'Stock watchlist, Scout\'s dip watch and the 🧪 Paper Lab.', diagnostics: 'Data freshness, runners, breakers and pipelines.', freedom: 'Your financial-freedom planner and milestones.', trading: 'Crypto and options ledger entries, not broker confirmations.', risk: 'Every limit, event pause and the strategy stress test.', vault: 'The trade ledger, results and the 🎮 agent payroll.', strategy: 'Quinn, Clio the Historian, Moxie the moonshot scout and the Dip desk: research, evidence, ledger entries.', breakroom: 'Coffee, ping-pong and team morale.', profitability: 'Forward-test results, cost stress, broker proof and blockers to new live strategies.' };
+const TITLES = { office: ['Office', "What the latest snapshots show"], lobby: ['Lobby · Overview', 'The big picture'], research: ['Research Lab', 'What the agents are watching'], diagnostics: ['Diagnostics', 'Is everything healthy?'], freedom: ['Freedom Room', 'Planning the path to monthly income'], trading: ['Trading Floor', 'Published desk records'], risk: ['Risk Office', 'The rules every order must pass'], vault: ['Vault · Ledger', 'Ledger entries and the payroll game'], strategy: ['Strategy Lab', 'New ways to make money, tested before they trade'], breakroom: ['Break Room', 'Coffee, ping-pong and morale'], profitability: ['Profitability Control Center', 'Evidence, costs and broker-proof checks'] };
 let current = 'office';
 function renderConsole() {
   $('console').innerHTML = CONSOLES[current]();

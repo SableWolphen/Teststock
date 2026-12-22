@@ -41,6 +41,19 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./docs
+      # The artifact API can lag a few seconds behind a finished upload, which made
+      # deploy-pages report "No artifacts named github-pages". Retry once after a pause.
       - name: Deploy to GitHub Pages
-        id: deployment
+        id: first_deploy
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+      - name: Wait for artifact to become visible
+        if: ${{ steps.first_deploy.outcome == 'failure' }}
+        run: sleep 30
+      - name: Retry deploy to GitHub Pages
+        id: retry_deploy
+        if: ${{ steps.first_deploy.outcome == 'failure' }}
+        uses: actions/deploy-pages@v4
+      - name: Record deployment URL
+        id: deployment
+        run: echo "page_url=${{ steps.first_deploy.outputs.page_url || steps.retry_deploy.outputs.page_url }}" >> "$GITHUB_OUTPUT"

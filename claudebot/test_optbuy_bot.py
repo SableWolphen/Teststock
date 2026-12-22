@@ -8,10 +8,12 @@ for _rc in cfg["rules"].values(): _rc["enabled"] = True    # scenarios exercise 
 # the live file must carry exactly what the board approved
 assert set(cfg["rules"]) == {"cheapStock", "index"} and all(rc["boardApproval"]["approvalId"] for rc in cfg["rules"].values())
 assert cfg["rules"]["index"]["symbols"] == ["SPY", "QQQ", "IWM"] and cfg["rules"]["cheapStock"]["maxStockPrice"] == 25 and cfg["rules"]["cheapStock"]["strikeWithinPct"] == 3
-# board 2026-11-20 live terms: one option, sell at +10%, premium stop -30%. Board 2026-11-24 ("Let options use all
-# cash", commit bdc82e75) lifted the $25 / 35% limits to free cash minus $1. Pinned exactly so any further raise fails here.
-assert cfg["risk"]["maxPremiumUsd"] == 1000 and cfg["risk"]["maxPctOfAccount"] == 100 and cfg["risk"]["maxTotalPctOfAccount"] == 100
-assert cfg["risk"]["maxOpenPositions"] == 1 and cfg["risk"]["minCashAfterUsd"] >= 1 and cfg["risk"]["cashIsTheCap"] is True
+# board 2026-11-20 live terms: one option, sell at +10%, premium stop -30%, $25 max. Restored 2026-12-12 when the desk
+# was switched back on (at most $25 and 40% of the account). Pinned exactly so any further raise fails here.
+_live = ob.load(ob.CONFIG)
+assert _live["enabled"] is True and _live["rules"]["cheapStock"]["enabled"] is True and _live["rules"]["index"]["enabled"] is False
+assert cfg["risk"]["maxPremiumUsd"] == 25 and cfg["risk"]["maxPctOfAccount"] == 40 and cfg["risk"]["maxTotalPctOfAccount"] == 40
+assert cfg["risk"]["maxOpenPositions"] == 1 and cfg["risk"]["minCashAfterUsd"] >= 1 and cfg["risk"]["cashIsTheCap"] is False
 assert cfg["exit"]["takeProfitPct"] == 10 and cfg["exit"]["premiumStopPct"] == 30
 LIVE_EXIT = dict(cfg["exit"])
 for _k in ("takeProfitPct", "premiumStopPct"): cfg["exit"].pop(_k)
@@ -112,12 +114,20 @@ SC = {"generatedAt": "2026-11-04T02:00:00Z", "asOf": "2026-11-03", "watch": ["F"
 U = {**F, "symbols": {}, "scan": SC}
 a = act(U, c=cc)[0]; assert a["do"] == "need_scan_prices" and a["symbols"] == ["F", "SOFI"], a       # only names that could be $25 or less today
 P = {"F": 12.1, "SOFI": 25.2}                                                                        # both signal; SOFI is above $25
-a = act({**U, "scanPrices": P}, c=cc)[0]; assert a["do"] == "need_quality" and a["symbol"] == "F", a      # board 2026-11-11: good stocks only
+# board 2026-12-20 "More option trades then": the untested 'good stocks only' filter is OFF in the live config,
+# so an unprofitable, unrated stock goes straight on to the earnings check (no quality lookups at all)
+assert cfg["rules"]["cheapStock"]["quality"]["enabled"] is False
+assert (cfg["rules"]["cheapStock"]["minDte"], cfg["rules"]["cheapStock"]["maxDte"]) == (21, 40)
+a = act({**U, "scanPrices": P}, c=cc)[0]; assert a["do"] == "need_earnings" and a["symbol"] == "F", a
+a = act({**U, "scanPrices": P, "quality": {"F": {"pe": -6.7, "buy": 0, "hold": 0, "sell": 0}}}, c=cc)[0]; assert a["do"] == "need_earnings", a
+# the filter still works if the board switches it back on (board 2026-11-11: good stocks only)
+ccq = copy.deepcopy(cc); ccq["rules"]["cheapStock"]["quality"]["enabled"] = True
+a = act({**U, "scanPrices": P}, c=ccq)[0]; assert a["do"] == "need_quality" and a["symbol"] == "F", a
 GOOD = {"F": {"pe": 8.0, "buy": 6, "hold": 3, "sell": 0}}
 U = {**U, "quality": GOOD}
-assert "not profitable" in act({**U, "scanPrices": P, "quality": {"F": {"pe": -6.7, "buy": 9, "hold": 1, "sell": 0}}}, c=cc)[0]["reason"]
-assert "not rated a buy" in act({**U, "scanPrices": P, "quality": {"F": {"pe": 8, "buy": 9, "hold": 12, "sell": 0}}}, c=cc)[0]["reason"]
-assert "not rated a buy" in act({**U, "scanPrices": P, "quality": {"F": {"pe": 31, "buy": 0, "hold": 0, "sell": 0}}}, c=cc)[0]["reason"]   # no coverage (like PAYS)
+assert "not profitable" in act({**U, "scanPrices": P, "quality": {"F": {"pe": -6.7, "buy": 9, "hold": 1, "sell": 0}}}, c=ccq)[0]["reason"]
+assert "not rated a buy" in act({**U, "scanPrices": P, "quality": {"F": {"pe": 8, "buy": 9, "hold": 12, "sell": 0}}}, c=ccq)[0]["reason"]
+assert "not rated a buy" in act({**U, "scanPrices": P, "quality": {"F": {"pe": 31, "buy": 0, "hold": 0, "sell": 0}}}, c=ccq)[0]["reason"]   # no coverage (like PAYS)
 a = act({**U, "scanPrices": P}, c=cc)[0]; assert a == {"do": "need_earnings", "symbol": "F", "note": a["note"]}, a
 a = act({**U, "scanPrices": P, "earnings": {"F": "2026-11-17"}}, c=cc)[0]; assert a["do"] == "none" and "earnings" in a["reason"], a   # report inside 14 days
 U2 = {**U, "scanPrices": P, "earnings": {"F": None}, "expirations": {"F": ["2026-11-20", "2026-12-04", "2026-12-11"]}}
@@ -134,8 +144,22 @@ a = act({**U2, "calls": [], "callsFetched": ["F|2026-12-04"]}, c=cc)[0]; assert 
 a = act({**U, "scan": {**SC, "generatedAt": "2026-10-20T02:00:00Z"}}, c=cc)[0]; assert a["do"] == "none" and "stale" in a["reason"], a
 assert act({**U, "scanPrices": {"F": 12.3, "SOFI": 25.2}}, c=cc)[0]["do"] == "none"                  # F above its trigger, SOFI not cheap: no signal
 assert act({**U2, "calls": FC, "skip": ["F"]}, c=cc)[0]["do"] == "none"                              # news veto
-# with both rules live the cheap stock (stronger evidence) is tried first
-a = act({**U2, "calls": FC, "symbols": copy.deepcopy(F["symbols"])})[0]; assert a["do"] == "buy" and a["symbol"] == "F", a
+# with both rules live, every signal's contract is compared (2026-12-12 "pick the best ones")
+a = act({**U2, "calls": FC, "symbols": copy.deepcopy(F["symbols"])})[0]; assert a == {"do": "need_expirations", "symbol": "SPY"}, a   # SPY is looked at too
+a = act({**U2, "calls": FC + C, "symbols": copy.deepcopy(F["symbols"]), "expirations": {**U2["expirations"], **F2["expirations"]}})[0]
+assert a["do"] == "buy" and a["symbol"] == "F" and "best of 2" in a["why"], a          # F's call keeps ~6.9% per dollar, SPY's ~2.5%
+# two cheap stocks: SOFI is deeper below its trigger (tried first) but its quote is wider, so F's is bought
+P2 = {"F": 12.1, "SOFI": 24.0}
+SK = {"symbol": "SOFI", "id": "s24", "strike": 24.0, "expiration": "2026-12-04", "bid": 0.20, "ask": 0.23, "delta": 0.5}
+U3 = {**U2, "scanPrices": P2, "quality": {**GOOD, "SOFI": {"pe": 40, "buy": 8, "hold": 4, "sell": 1}}, "earnings": {"F": None, "SOFI": None},
+      "expirations": {**U2["expirations"], "SOFI": ["2026-12-04"]}}
+a = act(U3, c=cc)[0]; assert a["do"] == "need_calls" and a["symbol"] == "SOFI", a
+a = act({**U3, "calls": [SK]}, c=cc)[0]; assert a["do"] == "need_calls" and a["symbol"] == "F", a        # keeps looking after SOFI fits
+a = act({**U3, "calls": [SK] + FC}, c=cc)[0]; assert a["do"] == "buy" and a["id"] == "f12" and "SOFI" in a["why"], a
+a = act({**U3, "calls": [SK], "callsFetched": ["F|2026-12-04"]}, c=cc)[0]; assert a["do"] == "buy" and a["id"] == "s24", a   # F has none: SOFI it is
+# the planner never proposes more than the governor's hard caps allow (40% of the account per option)
+cx = copy.deepcopy(cfg_cash); cx["rules"]["index"]["enabled"] = False; cx["risk"]["pauseBelowAccountValueUsd"] = 0   # config says all cash...
+a = act({**U3, "calls": [SK] + FC, "accountValue": 50, "buyingPower": 45}, c=cx)[0]; assert a["do"] == "none" and "budget $20" in a["reason"], a   # ...governor: 40% of $50
 
 # ---------------------------------------------------------------- the books record which rule a trade belongs to
 buy = act({**U2, "calls": FC}, c=cc)[0]
@@ -157,7 +181,8 @@ with tempfile.TemporaryDirectory() as d:
     assert led["open"] is None and t["rule"] == "cheapStock" and t["reason"] == "bounce" and t["pnlUsd"] == round((0.60 - 0.46) * 100 - 0.06, 2), t
 # ---------------------------------------------------------------- several options at once (board 2026-11-11: up to 3 at $25)
 held1 = {**LED, "positions": [pos]}
-f3 = {**hold(avg4 - 0.3), "quality": GOOD, "symbols": {"SPY": {"price": avg4 - 0.3, "closes": dip, "heldQty": 0}, **{k: v for k, v in F["symbols"].items() if k != "SPY"}},
+f3 = {**hold(avg4 - 0.3), "accountValue": 300, "quality": GOOD,   # $300: room under the governor's 40%-of-account total for these 3-option steps
+       "symbols": {"SPY": {"price": avg4 - 0.3, "closes": dip, "heldQty": 0}, **{k: v for k, v in F["symbols"].items() if k != "SPY"}},
       "scan": SC, "scanPrices": P, "earnings": {"F": None}, "expirations": {"F": ["2026-12-04"]}, "calls": FC}
 a = _act(f3, held1, cfg)[0]; assert a["do"] == "buy" and a["symbol"] == "F", a                       # one held (SPY), still room: buys another
 two = {**LED, "positions": [pos, {**pos, "id": "f12x", "symbol": "F", "label": "F", "entryPrice": 0.21, "underlyingPx": 12.1}]}
@@ -167,14 +192,15 @@ a = _act(f3b, two, cfg)[0]; assert a["do"] != "buy" or a["symbol"] not in ("SPY"
 three = {**LED, "positions": two["positions"] + [{**pos, "id": "z", "symbol": "IWM", "label": "IWM", "underlyingPx": F["symbols"]["IWM"]["price"], "enteredAt": "2026-11-04T19:00:00Z"}]}
 f3c = {**f3b, "optHeldById": {**f3b["optHeldById"], "z": 1}, "optQuotes": {**f3b["optQuotes"], "z": {"bid": 0.2, "ask": 0.22}}}
 a = _act(f3c, three, cfg)[0]; assert a["do"] == "none" and "limit of 3" in a["reason"], a            # at the limit: no more buys
-# the 65% account-wide cap: $117 x 65% = $76; with $66 already in options only a ~$10 option could fit
+# the account-wide cap: on $117 the governor's 40% ($47) is already used by the $66 held, so nothing more is bought
 big = {**LED, "positions": [{**pos, "entryPrice": 0.33}, {**pos, "id": "q", "symbol": "QQQ", "label": "QQQ", "entryPrice": 0.33, "underlyingPx": F["symbols"]["QQQ"]["price"], "enteredAt": "2026-11-04T19:00:00Z"}]}
-fb = {**f3, "optHeldById": {"b": 1, "q": 1}, "optQuotes": {"b": {"bid": 0.3, "ask": 0.32}, "q": {"bid": 0.3, "ask": 0.32}}}
-a = _act(fb, big, cfg)[0]; assert a["do"] == "none" and "nothing fits" in a["reason"], a
+fb = {**f3, "accountValue": 117, "optHeldById": {"b": 1, "q": 1}, "optQuotes": {"b": {"bid": 0.3, "ask": 0.32}, "q": {"bid": 0.3, "ask": 0.32}}}
+a = _act(fb, big, cfg)[0]; assert a["do"] == "none" and "free cash" in a["reason"], a
 # ---------------------------------------------------------------- cash is the cap (board 2026-11-11)
 CK = [K("big", 72, 0.70, 0.71), K("b", 75, 0.20, 0.21)]
-a = _act({**F2, "calls": CK, "buyingPower": 83}, LED, cfg_cash)[0]; assert a["do"] == "buy" and a["id"] == "big", a     # $71 with $83 free: the closest call is allowed
-assert float(a["maxPrice"]) * 100 <= 82
+a = _act({**F2, "calls": CK, "buyingPower": 83, "accountValue": 200}, LED, cfg_cash)[0]; assert a["do"] == "buy" and a["id"] == "big", a     # $71 with $83 free and under 40% of $200: the closest call is allowed
+assert float(a["maxPrice"]) * 100 <= 80
+a = _act({**F2, "calls": CK, "buyingPower": 83}, LED, cfg_cash)[0]; assert a["do"] == "buy" and a["id"] == "b", a      # $71 is over the governor's 40% of $117: the $21 one
 a = _act({**F2, "calls": CK, "buyingPower": 40}, LED, cfg_cash)[0]; assert a["do"] == "buy" and a["id"] == "b", a       # only $39 usable: falls back to the $21 one
 assert _act({**F2, "calls": CK, "buyingPower": 15}, LED, cfg_cash)[0]["do"] == "none"                                   # not enough cash for either
 # board 2026-11-20 "when it gets profit we sell": resting take-profit at +10%, premium stop -30%

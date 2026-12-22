@@ -16,7 +16,7 @@ export function evidenceView({policy, paper, real, dispatch} = {}) {
     policy.brokerWritesAllowed === false && policy.manualOrderSubmission === 'USER_ONLY';
   const orderStatus = paperOnly ? 'No trade · Paper only' : 'No trade · Policy unverified';
   const orderDetail = paperOnly
-    ? 'This version does not send live orders. You submit any real trade in Robinhood yourself, using only confirmed available cash.'
+    ? 'This experiment simulates fractional ETF trades with a hypothetical $100. It cannot submit orders.'
     : 'The paper-only policy is missing or invalid. This dashboard does not submit orders.';
 
   const replay = paper?.mode === 'paper' ? paper.strategies?.gap?.stats : null;
@@ -83,3 +83,4 @@ async function loadPanel() {
   }
 }
 if (typeof document !== 'undefined' && document.getElementById('paper-evidence')) void loadPanel();
+

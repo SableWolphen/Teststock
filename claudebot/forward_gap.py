@@ -39,7 +39,12 @@ def _valid_bar(bar):
     return all(isfinite(x) for x in (o, h, low, c, vol)) and 0 < low <= min(o, c) <= max(o, c) <= h and vol > 0
 
 
-def _regular(bars, minute_end):
+def _regular(bars, minute_end, date):
+    for b in bars:
+        stamp = b["t"]
+        if (stamp.tzinfo is None or stamp.astimezone(ET).date().isoformat() != date
+                or stamp.minute % 5 or stamp.second or stamp.microsecond):
+            return {}
     regular = [b for b in bars if OPEN <= _minute(b) < minute_end]
     return {_minute(b): b for b in regular if _valid_bar(b)} if len({_minute(b) for b in regular}) == len(regular) else {}
 
@@ -109,7 +114,7 @@ def record(ledger, date, symbols, now: datetime):
     if sessions and date <= sessions[-1]["date"]:
         return False
     exit_min = close - 20
-    regular = {s: _regular(symbols.get(s, {}).get("bars", []), close) for s in (*SYMBOLS, "VOO")}
+    regular = {s: _regular(symbols.get(s, {}).get("bars", []), close, date) for s in (*SYMBOLS, "VOO")}
     voo = regular["VOO"]
     if OPEN not in voo or close - 5 not in voo:
         return False
@@ -154,3 +159,4 @@ def record(ledger, date, symbols, now: datetime):
         "summary": _summary(new), "sessions": new,
     }
     return True
+
