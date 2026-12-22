@@ -8,6 +8,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="hq.css?v=20261222-forward">
+<style>
+#idle-comparison input{display:block;width:100%;box-sizing:border-box;background:var(--panel2);color:var(--text);padding:10px;border:1px solid var(--line2);border-radius:8px;margin-top:5px;font-size:16px}
+#idle-comparison label{font-size:13px}
+</style>
 </head>
 <body>
 <div class="app">
@@ -72,6 +76,19 @@
         <span id="paper-reliability-detail">No live orders.</span> ·
         <a href="https://github.com/SableWolphen/Teststock/blob/main/docs/paper-research.md">How the comparison works</a></p>
       <p class="paper-evidence-meta" id="paper-market-evidence">Published trade evidence: Checking…</p>
+      <details id="idle-comparison" style="margin-top:12px">
+        <summary style="cursor:pointer">Compare idle cash with fractional VOO</summary>
+        <p>Hypothetical values only. Enter cash after pending purchases. Use a zero yield for cash that earns no interest. Inputs stay on this page.</p>
+        <div class="paper-evidence-grid">
+          <label>Cash ($)<input id="idle-cash" type="number" min="0" step=".01" value="10"></label>
+          <label>Reserve ($)<input id="idle-reserved" type="number" min="0" step=".01" value="1"></label>
+          <label>Cash APY (%)<input id="idle-apy" type="number" min="0" max="100" step=".01" value="0"></label>
+          <label>Days (1–365)<input id="idle-days" type="number" min="1" max="365" value="30"></label>
+          <label>VOO change (%)<input id="idle-move" type="number" min="-100" max="100" step=".1" value="0"></label>
+        </div>
+        <output style="display:block;margin-top:12px" aria-live="polite"></output>
+        <p>Assumes 0.10% trading costs per side, constant APY and no dividends or taxes. This is a scenario, not a forecast.</p>
+      </details>
       <noscript>JavaScript is required for published evidence. This page does not submit orders.</noscript>
     </section>
 
@@ -106,5 +123,6 @@
 </div>
 <script type="module" src="paper-evidence.mjs?v=2"></script>
 <script type="module" src="hq.js?v=20261217-evidence1"></script>
+<script type="module" src="idle-cash.mjs"></script>
 </body>
 </html>
