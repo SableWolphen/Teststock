@@ -340,6 +340,8 @@ def run(now=None):
         a.check("sim", "Spread Paper Lab refreshed",
                 0 <= pa <= (420 if mkt else 4 * 24 * 60),
                 f"spread desk updated {round(pa)}m ago" if pa != float("inf") else "spread desk file missing", level="warn")
+    lcp = load(D("docs", "data", "claudebot-leaps-csp-paper.json"), {}) or {}
+    a.check("vega", "LEAPS and cash-secured puts stay paper only", lcp.get("mode") == "paper", f"mode {lcp.get('mode', 'missing')}")
     if "echo" in fired:
         a.skip("echo", "Retired crypto Paper Lab", "retired by HR: old results are not new work")
     else:

@@ -54,7 +54,7 @@ bot's own resting orders does not need it.
 the account is 5% below its value at the day's first governor check, and for 5 days after the account
 falls 15% below its high. Sells, stops and exits are never blocked. Always pass the live `accountValue`
 from `get_portfolio`: the governor records the day's start and the high in
-`docs/data/claudebot-risk-state.json docs/data/claudebot-gap-ledger.json`, which the commit step below includes. A loss-limit DENY is normal:
+`docs/data/claudebot-risk-state.json`, which the commit step below includes. A loss-limit DENY is normal:
 log it and carry on with exits; do not sell the park to fund a buy (the dip planner already skips it).
 
 **Market calendar (2026-11-26):** holidays and early closes live only in `claudebot/mktcal.py`. Every
@@ -180,7 +180,7 @@ several days); `"paper"` = record only, place nothing. Tickers and rules live in
 |---|---|
 | `none` | `options_bot.py log --action hold --detail "<reason>"` (no log when "market closed") |
 | `need_underlying` | add that ticker to `underlyings`, re-plan |
-| `need_contracts` | for each strike: `get_option_instruments(chain_symbol SYM, expiration_dates, type put, strike_price "<k>.0000")` (in parallel); one `get_option_quotes` for all ids found; append `{symbol, id, strike, expiration, bid, ask, delta}` to `candidates`; re-plan |
+| `need_contracts` | for each strike: `get_option_instruments(chain_symbol SYM, expiration_dates, type put, strike_price "<k>.0000")` (in parallel); one `get_option_quotes` for all ids found; append `{symbol, id, strike, expiration, bid, ask, delta}` to `candidates`; add EVERY strike you looked up, found or not, to `strikesFetched["SYM\|expiration"]` (a list), so the planner moves on when a strike doesn't exist; re-plan |
 | `need_leg_quotes` | fetch into `legs`, re-plan |
 | `place_tp` | LIVE: resting take-profit. `review_option_order` then `place_option_order`: legs [{shortId, buy, close}, {longId, sell, close}], direction debit, limit `limitPrice`, quantity "1", **time_in_force gtc**. Log it. (Placed from the day after entry so a same-day round trip can't count as a day trade.) |
 | `cancel_order` | `cancel_option_order(orderId)` (pre-authorized for the bot's own orders); confirm it's cancelled before the next action |
