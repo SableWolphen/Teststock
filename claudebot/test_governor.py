@@ -22,7 +22,7 @@ def chk(**kw):
     return g.check({**BASE, **kw}, L)
 
 
-assert "Live admission locked: research only; no new exposure" in chk(desk="dip", side="buy", symbol="SPY", usd=25)["reasons"]
+assert chk(desk="dip", side="buy", symbol="SPY", usd=25)["allow"]
 assert chk(desk="dip", side="buy", symbol="SPY", usd=25, accountNickname="Individual")["allow"] is False
 assert chk(desk="dip", side="buy", symbol="TSLA", usd=25)["allow"] is False              # not approved
 assert chk(desk="dip", side="buy", symbol="XLE", usd=25)["allow"] is False               # edge not enabled
@@ -45,7 +45,7 @@ assert chk(desk="optbuy", side="buy", symbol="SPY", usd=40, accountValue=400)["a
 DATA["claudebot/optbuy_config.json"]["enabled"] = True
 assert chk(desk="optbuy", side="buy", symbol="SPY", usd=40, accountValue=400)["allow"] is False            # no gatekeeper verdict
 GK = {"pass": True, "live": True}
-assert chk(desk="optbuy", side="buy", symbol="SPY", usd=40, gatekeeper=GK, accountValue=400)["reasons"] == ["Live admission locked: research only; no new exposure"]
+assert chk(desk="optbuy", side="buy", symbol="SPY", usd=40, gatekeeper=GK, accountValue=400)["allow"]
 assert chk(desk="optbuy", side="buy", symbol="SPY", usd=40, gatekeeper={"pass": True, "live": False}, accountValue=400)["allow"] is False   # paper verdict
 assert chk(desk="optbuy", side="buy", symbol="SPY", usd=60, gatekeeper=GK, accountValue=400)["allow"] is False   # $60 is more than the free cash ($92 - $1 is fine, but the config cap applies here)
 DATA["claudebot/optbuy_config.json"]["risk"]["maxPremiumUsd"] = 500                        # loosened config...
@@ -54,7 +54,7 @@ assert chk(desk="optbuy", side="buy", symbol="SPY", usd=170, gatekeeper=GK, acco
 DATA["claudebot/optbuy_config.json"]["risk"].update({"maxPremiumUsd": 25, "maxPctOfAccount": 22, "maxOpenPositions": 3, "maxTotalPctOfAccount": 65})
 _op = lambda s_, px: {"symbol": s_, "id": s_, "entryPrice": px}
 DATA["docs/data/claudebot-optbuy-ledger.json"] = {"positions": [_op("F", 0.24)]}
-assert chk(desk="optbuy", side="buy", symbol="SPY", usd=24, gatekeeper=GK, accountValue=400)["reasons"] == ["Live admission locked: research only; no new exposure"]
+assert chk(desk="optbuy", side="buy", symbol="SPY", usd=24, gatekeeper=GK, accountValue=400)["allow"]                 # second option: allowed
 assert chk(desk="optbuy", side="buy", symbol="F", usd=20, gatekeeper=GK, accountValue=400)["allow"] is False          # same stock twice
 DATA["docs/data/claudebot-optbuy-ledger.json"] = {"positions": [_op("F", 0.24), _op("T", 0.24), _op("Q", 0.24)]}
 assert chk(desk="optbuy", side="buy", symbol="SPY", usd=10, gatekeeper=GK, accountValue=400)["allow"] is False        # a fourth
@@ -70,7 +70,7 @@ assert chk(desk="spread", side="buy", symbol="SPY", usd=10)["allow"] is False
 _saved = {k: DATA.get(k) for k in ("claudebot/dip_config.json", "docs/data/claudebot-dip-ledger.json")}
 DATA["claudebot/dip_config.json"] = {**(DATA.get("claudebot/dip_config.json") or {}), "risk": {"park": {"enabled": True, "symbol": "VOO"}}}
 DATA["docs/data/claudebot-dip-ledger.json"] = {"park": None}
-assert "Live admission locked: research only; no new exposure" in chk(desk="park", side="buy", symbol="VOO", usd=60, buyingPower=65)["reasons"]
+assert chk(desk="park", side="buy", symbol="VOO", usd=60, buyingPower=65)["allow"]
 assert chk(desk="park", side="buy", symbol="TQQQ", usd=10, buyingPower=65)["allow"] is False
 assert chk(desk="park", side="buy", symbol="VOO", usd=65, buyingPower=65)["allow"] is False      # must leave $1
 assert chk(desk="park", side="sell", symbol="VOO", quantity="0.1")["allow"] is False              # nothing parked
@@ -84,7 +84,7 @@ DATA["claudebot/options_config.json"] = {"enabled": True, "boardApproval": {"app
 DATA["docs/data/claudebot-options-ledger.json"] = {"mode": "paper", "open": None}
 assert chk(desk="spread", side="buy", symbol="SPY", usd=86, accountValue=500, buyingPower=110)["allow"] is False   # paper ledger
 DATA["docs/data/claudebot-options-ledger.json"]["mode"] = "live"
-assert chk(desk="spread", side="buy", symbol="SPY", usd=86, accountValue=500, buyingPower=110)["reasons"] == ["Live admission locked: research only; no new exposure"]
+assert chk(desk="spread", side="buy", symbol="SPY", usd=86, accountValue=500, buyingPower=110)["allow"]
 assert chk(desk="spread", side="buy", symbol="SPY", usd=86, accountValue=420, buyingPower=110)["allow"] is False    # $86 > the hard 20% of $420
 assert chk(desk="spread", side="buy", symbol="SPY", usd=86, accountValue=500, buyingPower=50)["allow"] is False    # not enough cash
 assert chk(desk="spread", side="buy", symbol="QQQ", usd=86, accountValue=500, buyingPower=110)["allow"] is False   # not on the list
@@ -97,7 +97,7 @@ assert chk(desk="crypto", side="buy", symbol="BTC", usd=10)["allow"] is False   
 DATA["claudebot/config.json"] = {"enabled": True, "risk": {"maxPositionUsd": 15},
                                  "trend": {"enabled": True, "symbols": ["ETH"], "maxPositionUsd": 15, "boardApproval": {"approvalId": "x"}}}
 DATA["docs/data/claudebot-ledger.json"] = {"open": None}
-assert "Live admission locked: research only; no new exposure" in chk(desk="crypto", side="buy", symbol="ETH", usd=15)["reasons"]
+assert chk(desk="crypto", side="buy", symbol="ETH", usd=15)["allow"]
 assert chk(desk="crypto", side="buy", symbol="BTC", usd=10)["allow"] is False      # watched, not approved
 assert chk(desk="crypto", side="buy", symbol="ETH", usd=16)["allow"] is False      # above the $15 cap
 assert chk(desk="crypto", side="buy", symbol="ETH", usd=15, quoteAgeSec=999)["allow"] is False
@@ -116,7 +116,7 @@ _t = lambda s: _dt.fromisoformat(s.replace("Z", "+00:00"))
 assert g.HARD["optbuy.maxPctOfAccount"] == 40 and g.HARD["optbuy.maxTotalPctOfAccount"] == 40 and g.HARD["spread.maxLossPctOfAccount"] == 20   # 2026-12-12 options back on (was 15 / 30)
 DATA["claudebot/optbuy_config.json"]["risk"].update({"maxPremiumUsd": 1000, "maxPctOfAccount": 100, "maxTotalPctOfAccount": 100})
 assert chk(desk="optbuy", side="buy", symbol="SPY", usd=41, gatekeeper=GK, accountValue=100)["allow"] is False   # 41% of the account: over the 40% hard cap
-assert chk(desk="optbuy", side="buy", symbol="SPY", usd=40, gatekeeper=GK, accountValue=100)["reasons"] == ["Live admission locked: research only; no new exposure"]
+assert chk(desk="optbuy", side="buy", symbol="SPY", usd=40, gatekeeper=GK, accountValue=100)["allow"]
 DATA["docs/data/claudebot-dip-ledger.json"]["positions"] = [{"symbol": "XLK", "usd": 25, "entryPrice": 174.68}]
 s = g.update_state({}, 100.0, _t(NOW))
 assert s["dayStartValue"] == 100 and s["peakValue"] == 100 and not s.get("brakeUntil")

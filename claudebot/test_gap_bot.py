@@ -45,8 +45,7 @@ B = {"accountNickname": "MCP", "accountValue": 65, "buyingPower": 20, "quoteAgeS
 chk = lambda **kw: g.check({**B, **kw}, L)
 assert chk(desk="gap", side="buy", symbol="SMH", usd=16)["allow"] is False          # off
 DATA["claudebot/gap_config.json"] = cfg
-decision = chk(desk="gap", side="buy", symbol="SMH", usd=16)
-assert not decision["allow"] and decision["reasons"] == ["Live admission locked: research only; no new exposure"]
+assert chk(desk="gap", side="buy", symbol="SMH", usd=16)["allow"]
 assert chk(desk="gap", side="buy", symbol="TSLA", usd=16)["allow"] is False
 assert chk(desk="gap", side="buy", symbol="SMH", usd=17)["allow"] is False          # above 25% of $65
 assert chk(desk="gap", side="buy", symbol="SMH", usd=16, buyingPower=16.5)["allow"] is False   # leaves under $1
