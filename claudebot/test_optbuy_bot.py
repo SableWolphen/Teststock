@@ -10,9 +10,9 @@ assert set(cfg["rules"]) == {"cheapStock", "index"} and all(rc["boardApproval"][
 assert cfg["rules"]["index"]["symbols"] == ["SPY", "QQQ", "IWM"] and cfg["rules"]["cheapStock"]["maxStockPrice"] == 25 and cfg["rules"]["cheapStock"]["strikeWithinPct"] == 3
 # board 2026-11-20 live terms: one option, sell at +10%, premium stop -30%, $25 max. Restored 2026-12-12 when the desk
 # was switched back on (at most $25 and 40% of the account). Pinned exactly so any further raise fails here.
-# Desk switched off for new buys by the board 2026-12-22.
+# Switched off and back on by the board on 2026-12-22, same terms.
 _live = ob.load(ob.CONFIG)
-assert _live["enabled"] is False and _live["rules"]["cheapStock"]["enabled"] is True and _live["rules"]["index"]["enabled"] is False
+assert _live["enabled"] is True and _live["rules"]["cheapStock"]["enabled"] is True and _live["rules"]["index"]["enabled"] is False
 assert cfg["risk"]["maxPremiumUsd"] == 25 and cfg["risk"]["maxPctOfAccount"] == 40 and cfg["risk"]["maxTotalPctOfAccount"] == 40
 assert cfg["risk"]["maxOpenPositions"] == 1 and cfg["risk"]["minCashAfterUsd"] >= 1 and cfg["risk"]["cashIsTheCap"] is False
 assert cfg["exit"]["takeProfitPct"] == 10 and cfg["exit"]["premiumStopPct"] == 30
