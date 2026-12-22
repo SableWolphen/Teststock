@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 sp = importlib.util.spec_from_file_location("dp", os.path.join(HERE, "daytrade_paper.py")); dp = importlib.util.module_from_spec(sp); sp.loader.exec_module(dp)
-SYMS = ["SPY", "QQQ", "DIA", "IWM", "SMH", "XLK", "KRE"]
+SYMS = ["SPY", "QQQ", "DIA", "IWM", "SMH", "XLK", "KRE", "VOO"]
 LOOKBACK_DAYS = 7
 
 
@@ -66,6 +66,10 @@ def main():
     sessions = {b["t"][:10] for bars in daily.values() for b in bars if b["t"][:10] >= cutoff} | {today}
     all_sessions = {b["t"][:10] for bars in daily.values() for b in bars}
     todo = sorted(set(backfill) | set(missing_sessions(sessions, led.get("days", []), today)) | set(holes(all_sessions, led.get("days", []))))
+    # A replay may finish before VOO's final bar is available.
+    forward = led.get("forwardGap", {}).get("sessions", [])
+    if today not in todo and (not forward or forward[-1]["date"] < today):
+        todo.append(today)
     if not todo:
         print("nothing new to replay"); return 0
     wrote = False

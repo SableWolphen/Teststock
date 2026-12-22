@@ -25,6 +25,8 @@ from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+from forward_gap import record as record_forward_gap
 LEDGER = os.path.join(ROOT, "docs", "data", "claudebot-daytrade-paper.json")
 BT = os.path.join(ROOT, "docs", "data", "claudebot-daytrade-backtest.json")
 POSITION_USD = 25.0
@@ -95,10 +97,14 @@ def run(inp, led, now=None):
     day = inp["date"]
     backfill = day in led.get("days", [])
     todo = missing_strategies(led, day)
+    syms = parse(inp)
+    recorded = record_forward_gap(led, day, syms, now)
+    syms.pop("VOO", None)  # benchmark only
+    complete = [s for s, v in syms.items() if v["bars"] and dtb.hm(v["bars"][-1]) >= dtb.EXIT_HM[0] * 60 + dtb.EXIT_HM[1]]
+    if recorded and (not todo or not complete):
+        return {"status": "ok", "detail": f"{day} forward gap recorded"}
     if not todo:
         return {"status": "skip", "detail": f"{day} already recorded"}
-    syms = parse(inp)
-    complete = [s for s, v in syms.items() if v["bars"] and dtb.hm(v["bars"][-1]) >= dtb.EXIT_HM[0] * 60 + dtb.EXIT_HM[1]]
     if not complete:
         return {"status": "wait", "detail": "today's bars don't reach 15:40 ET yet; run again at the 2:44 PM CT check"}
     cfg = {k: v for k, v in settings().items() if k in todo}
