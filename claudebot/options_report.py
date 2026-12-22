@@ -179,7 +179,22 @@ def build(data_dir=DATA, cfg_dir=os.path.join(ROOT, "claudebot")):
             "cost": "up to about $100 at risk per spread",
             "history": "not in this report",
             "paper": f"{r.get('trades')} paper trades, net {money(r.get('pnlUsd') or 0)}",
-            "affordable": False, "canBuy": "Not by the bot: Robinhood does not accept two-leg orders from it", "status": "Paper only"})
+            "affordable": False, "canBuy": "Not at this size: about $86 at risk per spread, and the risk limit is 20% of the account (needs about $430)", "status": "Paper only"})
+    # 6) LEAPS and cash-secured puts (board, 2026-12-22)
+    lc = L("claudebot-leaps-csp-paper.json"); value = L("claudebot-risk-state.json").get("lastValue")
+    info = {"leaps": ("LEAPS: one call 12 to 26 months out, on a fund in an uptrend", "e.g. $1,300 for one XLF $45 call (Dec 21, 2026 quote)"),
+            "csp": ("Cash-secured puts: sell one put 25 to 45 days out and keep the cash to buy the shares", "e.g. about $5,270 set aside for one XLF $53 put (Dec 21, 2026 quote)")}
+    for r in lc.get("leaderboard") or []:
+        if r.get("id") not in info:
+            continue
+        need, n = r.get("minCashPerTradeUsd"), r.get("trades") or 0
+        fits = bool(need and value and need <= value)
+        rows.append({
+            "id": r["id"], "verdict": "too early" if n < 20 else "held up" if r.get("paperProven") else "lost" if (r.get("pnlUsd") or 0) <= 0 else "mixed",
+            "type": info[r["id"]][0], "cost": info[r["id"]][1] if not need else f"${need:,.0f} was the least one paper trade needed",
+            "history": "not backtested: common starting rules",
+            "paper": f"{n} closed paper trades, net {money(r.get('pnlUsd') or 0)}; {r.get('open') or 0} open, {money(r.get('openPnlUsd') or 0)} so far",
+            "affordable": fits, "canBuy": "Yes" if fits else "No: one trade needs far more cash than the account has", "status": "Paper only"})
     affordable_ok = [r for r in rows if r["affordable"] and r["verdict"] == "held up"]
     lessons = []
     if rows:

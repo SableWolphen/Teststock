@@ -25,6 +25,8 @@ from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+from forward_gap import record as record_forward_gap
 LEDGER = os.path.join(ROOT, "docs", "data", "claudebot-daytrade-paper.json")
 BT = os.path.join(ROOT, "docs", "data", "claudebot-daytrade-backtest.json")
 POSITION_USD = 25.0
@@ -77,20 +79,39 @@ def stats(trades):
             "profitFactor": round(sum(w) / -sum(l), 2) if l and sum(l) < 0 else None}
 
 
+def strategy_days(led):
+    """Days each strategy has replayed. Strategies recorded before 2026-12-12 replayed every day in led["days"]."""
+    for S in (led.get("strategies") or {}).values():
+        S.setdefault("days", list(led.get("days", [])))
+    return {k: set(v["days"]) for k, v in (led.get("strategies") or {}).items()}
+
+
+def missing_strategies(led, day):
+    """Strategies (current settings) that have not replayed this day yet, e.g. one added after the day was recorded."""
+    done = strategy_days(led)
+    return [st for st in DEFAULTS if day not in done.get(st, set())]
+
+
 def run(inp, led, now=None):
     now = now or datetime.now(timezone.utc)
     day = inp["date"]
-    if day in led.get("days", []):
-        return {"status": "skip", "detail": f"{day} already recorded"}
+    backfill = day in led.get("days", [])
+    todo = missing_strategies(led, day)
     syms = parse(inp)
+    recorded = record_forward_gap(led, day, syms, now)
+    syms.pop("VOO", None)  # benchmark only
     complete = [s for s, v in syms.items() if v["bars"] and dtb.hm(v["bars"][-1]) >= dtb.EXIT_HM[0] * 60 + dtb.EXIT_HM[1]]
+    if recorded and (not todo or not complete):
+        return {"status": "ok", "detail": f"{day} forward gap recorded"}
+    if not todo:
+        return {"status": "skip", "detail": f"{day} already recorded"}
     if not complete:
         return {"status": "wait", "detail": "today's bars don't reach 15:40 ET yet; run again at the 2:44 PM CT check"}
-    cfg = settings()
+    cfg = {k: v for k, v in settings().items() if k in todo}
     led.setdefault("strategies", {})
     made = []
     for st, c in cfg.items():
-        S = led["strategies"].setdefault(st, {"name": dtb.NAMES[st], "trades": []})
+        S = led["strategies"].setdefault(st, {"name": dtb.NAMES[st], "trades": [], "days": []})
         S["params"], S["source"] = c["params"], c["source"]
         for sym in complete:
             t = dtb.simulate(st, c["params"], syms[sym]["bars"], syms[sym]["prevClose"])
@@ -98,13 +119,16 @@ def run(inp, led, now=None):
                 rec = {"day": day, "symbol": sym, "entryT": t["entryT"], "entry": t["entry"], "exit": t["exit"], "retPct": round(100 * t["ret"], 3),
                        "pnlUsd": round(POSITION_USD * t["ret"], 3), "reason": t["reason"], "why": t["why"]}
                 S["trades"].append(rec); made.append(f"{dtb.NAMES[st]} {sym} {rec['retPct']:+.2f}%")
+        S["days"] = sorted(set(S.get("days", [])) | {day})[-400:]
+        S["trades"].sort(key=lambda t: (t["day"], t.get("entryT") or ""))   # backfilled days land in date order
         S["stats"] = stats(S["trades"])
-    led["days"] = (led.get("days", []) + [day])[-400:]
+    if not backfill:
+        led["days"] = sorted(set(led.get("days", [])) | {day})[-400:]   # filled holes land in date order
     led["updatedAt"] = now.isoformat().replace("+00:00", "Z")
     led["leaderboard"] = sorted(({"id": k, "name": v["name"], **v["stats"]} for k, v in led["strategies"].items()), key=lambda r: -(r["pnlUsd"] or 0))
     bt = load(BT) or {}
     led["history"] = {"verdict": bt.get("verdict", "not run yet"), "text": bt.get("verdictText", ""), "baselineTest": (bt.get("baseline") or {}).get("test")}
-    led.setdefault("runs", []).append({"t": led["updatedAt"], "action": "paper-day", "detail": f"{day}: {len(made)} paper trades" + (": " + ", ".join(made[:6]) if made else " (no signals)")})
+    led.setdefault("runs", []).append({"t": led["updatedAt"], "action": "paper-day", "detail": f"{day}{' (backfill: ' + ', '.join(todo) + ')' if backfill else ''}: {len(made)} paper trades" + (": " + ", ".join(made[:6]) if made else " (no signals)")})
     led["runs"] = led["runs"][-60:]
     return {"status": "ok", "detail": led["runs"][-1]["detail"]}
 

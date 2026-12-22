@@ -46,7 +46,13 @@ def snaps(sym, today, e, px):
     url = (f"https://data.alpaca.markets/v1beta1/options/snapshots/{sym}?feed=indicative&type=put&limit=1000"
            f"&expiration_date_gte={today + timedelta(days=e['minDte'])}&expiration_date_lte={today + timedelta(days=e['maxDte'])}"
            f"&strike_price_gte={px * 0.85:.2f}&strike_price_lte={px:.2f}")
-    return get(url).get("snapshots") or {}
+    out, tok = {}, None
+    for _ in range(8):                      # SPY has more puts in this window than one 1,000-row page
+        d = get(url + (f"&page_token={tok}" if tok else ""))
+        out.update(d.get("snapshots") or {}); tok = d.get("next_page_token")
+        if not tok:
+            break
+    return out
 
 
 def main():
@@ -110,8 +116,10 @@ def run_variant(st, sid, respect, cfg, e, x, r, fees, now, loc, today, day, m, n
             if und in st["open"] or any(t["underlying"] == und and t["in"][:10] == day for t in st["trades"]):
                 continue
             dc = [b["c"] for b in daily.get(und) or []]; px = float((lastq.get(und) or {}).get("p") or 0)
-            if len(dc) < 50 or px <= 0 or (e.get("trendFilter") and px <= sum(dc[-50:]) / 50):
-                continue
+            if len(dc) < 50 or px <= 0:
+                ev.append(f"{tag}{und}: no price data"); continue
+            if e.get("trendFilter") and px <= sum(dc[-50:]) / 50:
+                ev.append(f"{tag}{und}: below its 50-day average"); continue
             if ("chain", und) not in cache:
                 cache[("chain", und)] = snaps(und, today, e, px)
             chain = cache[("chain", und)]; by = {}
@@ -120,7 +128,10 @@ def run_variant(st, sid, respect, cfg, e, x, r, fees, now, loc, today, day, m, n
                 if mo:
                     by.setdefault(mo.group(2), {})[int(mo.group(4)) / 1000] = (occ, sn)
             exps = sorted(by, key=lambda yymmdd: abs((datetime.strptime(yymmdd, "%y%m%d").date() - today).days - e["targetDte"]))
-            for ex in exps[:1]:
+            paired = False                  # an expiry with no $1-wide pair (only $5 strikes) falls through to the next
+            for ex in exps:
+                if paired:
+                    break
                 strikes = by[ex]; dte = (datetime.strptime(ex, "%y%m%d").date() - today).days
                 for K in sorted(strikes, reverse=True):
                     occ, sn = strikes[K]; q = sn.get("latestQuote") or {}
@@ -131,10 +142,11 @@ def run_variant(st, sid, respect, cfg, e, x, r, fees, now, loc, today, day, m, n
                     lk = round(K - e["widthUsd"], 2)
                     if lk not in strikes:
                         break
+                    paired = True
                     locc, lsn = strikes[lk]; lq = lsn.get("latestQuote") or {}
                     sb, sa, la, lb = float(q.get("bp") or 0), float(q.get("ap") or 0), float(lq.get("ap") or 0), float(lq.get("bp") or 0)
                     if min(sb, sa, la) <= 0 or sa - sb > e["maxLegSpreadUsd"] or la - lb > e["maxLegSpreadUsd"]:
-                        break
+                        ev.append(f"{tag}{und} {K:g}/{lk:g}: quotes too wide"); break
                     credit = round(sb - la, 2)
                     if credit < e["minCreditUsd"]:
                         ev.append(f"{tag}{und} {K:g}/{lk:g}: credit {credit} below {e['minCreditUsd']}"); break
@@ -142,6 +154,8 @@ def run_variant(st, sid, respect, cfg, e, x, r, fees, now, loc, today, day, m, n
                     st["open"][und] = {"short": occ, "long": locc, "credit": credit, "maxLossUsd": round((e["widthUsd"] - credit) * 100 + fees, 2),
                                        "shortDelta": round(d, 2), "expiration": datetime.strptime(ex, "%y%m%d").date().isoformat(), "in": nowz, "label": label, "underlyingPx": px}
                     ev.append(f"{tag}OPENED {label} for {credit} credit (max loss ${st['open'][und]['maxLossUsd']})"); break
+            if not paired:
+                ev.append(f"{tag}{und}: no $1-wide pair at delta <= {e['maxShortDelta']}")
     elif paused and lo <= m <= hi:
         ev.append(f"no new spreads today: {r['noNewEntryDates'][day]}")
 

@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClaudeBot Market Radar</title>
+<meta name="description" content="Every market ClaudeBot scans on one sphere, the paper desk's top pick, and an honest scorecard. Read-only; nothing here is an order.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#07080b;--panel:#0f1116;--panel2:#151820;--line:#23262f;--text:#eceef2;--muted:#8b919c;--faint:#5c626d;
+  --red:#ff3347;--red2:#ff6a78;--red-soft:rgba(255,51,71,.14);--amber:#ffb03a;--up:#3ddc84;--down:#ff5c6c;
+  --mono:'JetBrains Mono',ui-monospace,monospace;--sans:Inter,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{max-width:1200px;margin:0 auto;padding:18px 16px 56px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-bottom:14px}
+.back{font-family:var(--mono);font-size:12px;color:var(--muted);text-decoration:none}
+.back:hover{color:var(--text)}
+h1{margin:4px 0 0;font-family:var(--mono);font-size:19px;letter-spacing:.02em}
+h1 b{color:var(--red)}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{font-family:var(--mono);font-size:11.5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--muted);white-space:nowrap}
+.pill i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--red);box-shadow:0 0 8px var(--red);vertical-align:1px}
+.pill.am i{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+.hero{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
+.card h2{margin:0 0 10px;font-family:var(--mono);font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.stage{position:relative;padding:0;overflow:hidden;min-height:560px;background:radial-gradient(120% 90% at 50% 45%,#1a0a0e 0%,#0b0b10 55%,#07080b 100%)}
+#sphere{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+#sphere:active{cursor:grabbing}
+.overlay{position:absolute;left:14px;top:12px;right:14px;display:flex;justify-content:space-between;gap:10px;pointer-events:none;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.overlay b{color:var(--text);font-weight:700}
+.legend{position:absolute;left:14px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px 14px;font-family:var(--mono);font-size:11px;color:var(--muted);pointer-events:none}
+.legend span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:0;background:var(--c)}
+.hint{position:absolute;right:14px;bottom:12px;font-family:var(--mono);font-size:11px;color:var(--faint);pointer-events:none}
+.side{display:grid;gap:12px;align-content:start}
+.pick{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.pick .sym{font-family:var(--mono);font-size:28px;font-weight:700;color:var(--red)}
+.pick .nm{color:var(--muted);font-size:13px}
+.muted{color:var(--muted)}.faint{color:var(--faint)}.up{color:var(--up)}.down{color:var(--down)}.amb{color:var(--amber)}
+.mono{font-family:var(--mono)}
+table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{color:var(--faint);font-weight:500;font-size:11px}
+td.r,th.r{text-align:right}
+td.nm{white-space:normal;color:var(--text)}
+tr:last-child td{border-bottom:0}
+.rk{display:inline-block;min-width:20px;color:var(--red)}
+.endcard{background:#0b0c10;border-color:#2a1c20}
+.endtop{display:flex;justify-content:space-between;align-items:center;gap:8px;font-family:var(--mono);font-size:11.5px}
+.tag{display:inline-flex;align-items:center;gap:6px;color:var(--text);font-weight:700}
+.tag i{width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber)}
+.lbl{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:var(--faint);text-transform:uppercase;margin-top:10px}
+.bal{font-family:var(--mono);font-size:34px;font-weight:700;margin-top:2px}
+.subrow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.chg{font-family:var(--mono);font-size:12px;padding:2px 8px;border-radius:6px;background:var(--panel2)}
+canvas.spark{width:100%;height:46px;display:block;margin-top:6px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.tile{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.tile .lbl{margin:0}
+.tile b{display:block;font-family:var(--mono);font-size:17px;margin-top:3px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.bars{display:grid;gap:9px;margin-top:4px}
+.bar{display:grid;grid-template-columns:116px minmax(0,1fr) 64px;align-items:center;gap:8px;font-family:var(--mono);font-size:12px}
+.bar .tr{height:10px;background:var(--panel2);border-radius:6px;position:relative;overflow:hidden}
+.bar .tr i{position:absolute;top:0;bottom:0;border-radius:6px}
+.bar .tr::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--faint)}
+.bar .v{text-align:right}
+.verdict{margin-top:12px;font-size:13px;line-height:1.5}
+.vchip{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;margin-right:6px;background:var(--red-soft);color:var(--red2)}
+.vchip.ok{background:rgba(61,220,132,.12);color:var(--up)}
+.vchip.mid{background:rgba(255,176,58,.12);color:var(--amber)}
+.gates{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.gate{font-family:var(--mono);font-size:10.5px;padding:3px 7px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
+.gate.y{color:var(--up);border-color:rgba(61,220,132,.35)}
+.gate.n{color:var(--down);border-color:rgba(255,92,108,.3)}
+.big{font-family:var(--mono);font-size:26px;font-weight:700}
+.p{font-size:13px;line-height:1.55;margin:8px 0 0;color:var(--muted)}
+.p b{color:var(--text)}
+.coins{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+.coin{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-family:var(--mono);min-width:0;cursor:pointer}
+.coin b{display:block;font-size:13px}
+.coin span{font-size:12px}
+.coin small{display:block;font-size:10.5px;color:var(--faint);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.coin.set{border-color:rgba(255,176,58,.45)}
+#detail .big{font-size:22px}
+.foot{margin-top:18px;font-size:12px;color:var(--faint);line-height:1.6}
+.tiles4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:520px){.tiles4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:980px){
+  .hero{grid-template-columns:minmax(0,1fr)}
+  .row3{grid-template-columns:minmax(0,1fr)}
+  .coins{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .stage{min-height:440px}
+}
+@media (max-width:520px){
+  .stage{min-height:380px}
+  .overlay{font-size:10.5px}
+  #ovR{display:none}
+  .tiles b{font-size:15px}
+  .bal{font-size:30px}
+  .bar{grid-template-columns:104px minmax(0,1fr) 58px}
+  .hint{display:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <a class="back" href="index.html">← Agent Office</a>
+      <h1>ClaudeBot · <b>Market Radar</b></h1>
+    </div>
+    <div class="pills">
+      <span class="pill" id="pMarkets"><i></i>— markets</span>
+      <span class="pill" id="pLab">stocks: —</span>
+      <span class="pill am" id="pCrypto"><i></i>crypto 24/7: —</span>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="card stage">
+      <canvas id="sphere" aria-label="Rotating sphere with one dot for every market ClaudeBot scans; the top pick is marked with a beam"></canvas>
+      <div class="overlay"><div id="ovL">Scanning…</div><div id="ovR"></div></div>
+      <div class="legend">
+        <span style="--c:var(--red)">top list</span>
+        <span style="--c:#a3283a">ranked</span>
+        <span style="--c:#5b3b42">scanned</span>
+        <span style="--c:var(--amber)">crypto (24/7)</span>
+      </div>
+      <div class="hint">drag to spin · tap a dot</div>
+    </div>
+
+    <div class="side">
+      <div class="card">
+        <h2>Top pick</h2>
+        <div class="pick"><span class="sym" id="pickSym">—</span><span class="nm" id="pickName"></span></div>
+        <p class="p" id="pickNote"></p>
+        <div class="lbl" style="margin-top:12px">Top list going into the next session</div>
+        <table id="topList"><tbody><tr><td class="muted">Loading…</td></tr></tbody></table>
+      </div>
+
+      <div class="card endcard">
+        <div class="endtop"><span class="tag"><i></i>PAPER · Top-pick $100 test</span><span class="muted" id="ecRan"></span></div>
+        <div class="lbl">Balance</div>
+        <div class="bal" id="ecBal">$100.00</div>
+        <div class="subrow"><span class="muted mono" style="font-size:12px">Started with $100</span><span class="chg" id="ecChg">+$0.00</span></div>
+        <canvas class="spark" id="spark"></canvas>
+        <div class="tiles">
+          <div class="tile"><div class="lbl">Trades</div><b id="ecTrades">0</b></div>
+          <div class="tile"><div class="lbl">Win rate</div><b id="ecWin">—</b></div>
+          <div class="tile"><div class="lbl">Markets</div><b id="ecMk">—</b></div>
+        </div>
+        <div class="gates" id="ecGates"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="row3">
+    <div class="card">
+      <h2>Yay or nay? · history test</h2>
+      <div id="hist"><p class="p">The 2025–26 replay is running on GitHub. Results land here when it finishes.</p></div>
+    </div>
+    <div class="card">
+      <h2>"Every trade it can find"</h2>
+      <div id="every"></div>
+    </div>
+    <div class="card">
+      <h2>Real money so far</h2>
+      <div id="real"></div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top:12px">
+    <h2>Full-speed paper test · pretend money, real orders</h2>
+    <div id="fast"></div>
+  </section>
+
+  <section class="card" style="margin-top:12px">
+    <h2>Crypto · scanned every hour, 24/7</h2>
+    <div class="coins" id="coins"></div>
+  </section>
+
+  <section class="card" style="margin-top:12px" id="detail" hidden>
+    <h2>Selected market</h2>
+    <div id="detailBody"></div>
+  </section>
+
+  <p class="foot">Read-only. Stocks refresh after each close from the market-wide paper lab; crypto refreshes hourly. The top pick is a paper
+    desk's choice, never an order: anything live goes through ClaudeBot's promotion gates and the risk governor. Past results don't predict future
+    results, and none of this is financial advice.</p>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const money = v => v == null ? '—' : (v < 0 ? '−$' : '$') + Math.abs(v).toFixed(2);
+  const smoney = v => v == null ? '—' : (v < 0 ? '−$' : '+$') + Math.abs(v).toFixed(2);
+  const pct = (v, d = 1) => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%';
+  const cls = v => v == null ? 'muted' : v > 0 ? 'up' : v < 0 ? 'down' : 'muted';
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ago = iso => {
+    if (!iso) return '—';
+    const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (!isFinite(m)) return '—';
+    if (m < 1) return 'just now';
+    if (m < 90) return m + ' min ago';
+    const h = Math.round(m / 60); if (h < 36) return h + ' h ago';
+    return Math.round(h / 24) + ' d ago';
+  };
+  // newest data straight from main (like the other HQ pages), falling back to the copy deployed with this page
+  const RAW = 'https://raw.githubusercontent.com/SableWolphen/teststock/main/docs/';
+  const one = u => fetch(u + (u.includes('?') ? '&' : '?') + 't=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
+  const get = u => one(RAW + u).then(j => j || one(u));
+
+  let R = null, S = null, nodes = [], mesh = [], selected = null, topSym = null;
+
+  // ---------- sphere
+  const cv = $('sphere'), ctx = cv.getContext('2d');
+  let W = 0, H = 0, rotY = 0.6, tilt = -0.32, vel = reduce ? 0 : 0.0022, drag = null;
+  function size() {
+    const r = cv.getBoundingClientRect(); W = r.width; H = r.height;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  function fib(n, i) {
+    const y = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - y * y), phi = i * Math.PI * (3 - Math.sqrt(5));
+    return [Math.cos(phi) * r, y, Math.sin(phi) * r];
+  }
+  function hash(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+  for (let i = 0; i < 1100; i++) mesh.push(fib(1100, i));
+  function layout() {
+    const ms = [...R.markets].sort((a, b) => hash(a.s + a.k) - hash(b.s + b.k));
+    nodes = ms.map((m, i) => ({m, p: fib(ms.length, i), sx: 0, sy: 0, z: 0}));
+  }
+  function proj([x, y, z]) {
+    const cy = Math.cos(rotY), sy = Math.sin(rotY), ct = Math.cos(tilt), st = Math.sin(tilt);
+    let X = x * cy + z * sy, Z = -x * sy + z * cy, Y = y;
+    const Y2 = Y * ct - Z * st, Z2 = Y * st + Z * ct;
+    const rad = Math.min(W, H) * 0.36, f = 3.2, k = f / (f - Z2);
+    return [W / 2 + X * rad * k, H * 0.53 - Y2 * rad * k, Z2, k];
+  }
+  function color(m) {
+    if (m.k === 'crypto') return [255, 176, 58];
+    if (m.r) return [255, 51, 71];
+    if (m.e) return [190, 40, 60];
+    return [110, 64, 74];
+  }
+  function draw(t) {
+    if (!W) size();
+    ctx.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H * 0.53, rad = Math.min(W, H) * 0.36;
+    const g = ctx.createRadialGradient(cx, cy, rad * 0.05, cx, cy, rad * 1.5);
+    g.addColorStop(0, 'rgba(255,40,60,0.20)'); g.addColorStop(0.55, 'rgba(255,40,60,0.06)'); g.addColorStop(1, 'rgba(255,40,60,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // spokes
+    ctx.save(); ctx.translate(cx, cy);
+    for (let i = 0; i < 72; i++) {
+      const a = i / 72 * Math.PI * 2 + rotY * 0.15, l1 = rad * 1.02, l2 = rad * (1.18 + 0.12 * ((i * 7) % 5) / 5);
+      ctx.strokeStyle = 'rgba(255,60,80,' + (i % 6 ? 0.07 : 0.16) + ')'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * l1, Math.sin(a) * l1); ctx.lineTo(Math.cos(a) * l2, Math.sin(a) * l2); ctx.stroke();
+    }
+    ctx.restore();
+    // mesh
+    for (const p of mesh) {
+      const [x, y, z, k] = proj(p);
+      const a = z > 0 ? 0.18 + 0.42 * z : 0.05 + 0.08 * (1 + z);
+      ctx.fillStyle = 'rgba(255,70,90,' + a.toFixed(3) + ')';
+      ctx.fillRect(x - 0.6 * k, y - 0.6 * k, 1.2 * k, 1.2 * k);
+    }
+    // nodes, back to front
+    for (const n of nodes) { const [x, y, z, k] = proj(n.p); n.sx = x; n.sy = y; n.z = z; n.k = k; }
+    const order = [...nodes].sort((a, b) => a.z - b.z);
+    for (const n of order) {
+      const m = n.m, [r, gg, b] = color(m), front = n.z > -0.05;
+      const mv = Math.min(Math.abs(m.m || 0), 10);
+      let rr = (m.r ? 3.6 : m.e ? 2.6 : 1.9) + mv * 0.18;
+      rr *= n.k;
+      const a = front ? 0.95 : 0.28;
+      if ((m.r || m.k === 'crypto') && front) {
+        const halo = ctx.createRadialGradient(n.sx, n.sy, 0, n.sx, n.sy, rr * 4);
+        halo.addColorStop(0, `rgba(${r},${gg},${b},0.45)`); halo.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+        ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(n.sx, n.sy, rr * 4, 0, 7); ctx.fill();
+      }
+      ctx.fillStyle = `rgba(${r},${gg},${b},${a})`;
+      ctx.beginPath(); ctx.arc(n.sx, n.sy, rr, 0, 7); ctx.fill();
+      if (selected === n) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(n.sx, n.sy, rr + 4, 0, 7); ctx.stroke(); }
+    }
+    // labels for the top list (front side)
+    ctx.font = '600 10.5px "JetBrains Mono",monospace'; ctx.textBaseline = 'middle';
+    for (const n of order) {
+      const m = n.m;
+      if (!(m.r && m.r > 1 || m.k === 'crypto') || n.z < 0.15 || m.s === topSym) continue;
+      ctx.fillStyle = m.k === 'crypto' ? 'rgba(255,190,90,0.85)' : 'rgba(255,170,180,0.85)';
+      ctx.fillText(m.s, n.sx + 7, n.sy - 7);
+    }
+    // top pick beam
+    const tn = nodes.find(n => n.m.s === topSym && n.m.k === 'stock');
+    if (tn) {
+      const pulse = 0.6 + 0.4 * Math.sin(t / 380);
+      const topY = Math.max(66, Math.min(tn.sy - 50, cy - rad * 1.1));
+      const lg = ctx.createLinearGradient(tn.sx, tn.sy, tn.sx, topY);
+      lg.addColorStop(0, `rgba(255,51,71,${0.9 * pulse})`); lg.addColorStop(1, 'rgba(255,51,71,0.05)');
+      ctx.strokeStyle = lg; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(tn.sx, tn.sy); ctx.lineTo(tn.sx, topY); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(tn.sx, tn.sy, 3.2 * tn.k, 0, 7); ctx.fill();
+      const label = topSym + '  #1';
+      ctx.font = '700 12px "JetBrains Mono",monospace';
+      const w = ctx.measureText(label).width + 16, bx = Math.min(Math.max(tn.sx - w / 2, 6), W - w - 6);
+      ctx.fillStyle = 'rgba(20,6,10,0.9)'; ctx.strokeStyle = 'rgba(255,51,71,0.9)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, topY - 22, w, 22, 6) : ctx.rect(bx, topY - 22, w, 22); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.fillText(label, bx + 8, topY - 11);
+    }
+  }
+  function loop(t) {
+    if (!drag) rotY += vel;
+    if (nodes.length) draw(t);
+    requestAnimationFrame(loop);
+  }
+  cv.addEventListener('pointerdown', e => { drag = {x: e.clientX, y: e.clientY, r: rotY, ti: tilt, moved: false}; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+    rotY = drag.r + dx * 0.008; tilt = Math.max(-1.1, Math.min(0.6, drag.ti - dy * 0.004));
+  });
+  cv.addEventListener('pointerup', e => {
+    if (drag && !drag.moved) {
+      const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+      let best = null, bd = 18;
+      for (const n of nodes) { if (n.z < -0.1) continue; const d = Math.hypot(n.sx - x, n.sy - y); if (d < bd) { bd = d; best = n; } }
+      select(best);
+    }
+    drag = null;
+  });
+  window.addEventListener('resize', size);
+
+  function select(n) {
+    selected = n;
+    const box = $('detail');
+    if (!n) { box.hidden = true; return; }
+    const m = n.m; box.hidden = false;
+    const coin = m.k === 'crypto' ? (S?.coins || []).find(c => c.symbol === m.s) : null;
+    $('detailBody').innerHTML = `
+      <div class="pick"><span class="sym" style="font-size:22px;color:${m.k === 'crypto' ? 'var(--amber)' : 'var(--red)'}">${esc(m.s)}</span>
+      <span class="nm">${m.k === 'crypto' ? 'Crypto · trades 24/7' : 'Stock / fund · regular hours'}</span></div>
+      <p class="p">${m.k === 'crypto' ? '24-hour move' : 'Last session'}: <b class="${cls(m.m)}">${pct(m.m, 2)}</b>
+      ${m.b ? ` · best-rated setup: <b>${esc(m.b)}</b>` : m.k === 'stock' ? ' · no setup with a strong enough record yet' : ''}
+      ${m.r ? ` · <b style="color:var(--red)">#${m.r} on the top list</b>` : ''}
+      ${coin ? ` · trend <b>${esc(coin.trend || '—')}</b> · RSI ${coin.rsi ?? '—'} · ${coin.setup ? '<b class="amb">setup showing</b>' : 'no setup'}` : ''}</p>`;
+  }
+
+  // ---------- panels
+  function render() {
+    const c = R.counts || {};
+    topSym = (R.topList && R.topList[0] && R.topList[0].pair.split('|')[1]) || null;
+    $('pMarkets').innerHTML = `<i></i>${c.markets} markets scanned`;
+    $('pLab').textContent = `stocks: ${R.session ? 'session ' + R.session : '—'}`;
+    $('ovL').innerHTML = `<b>${c.stocks}</b> stocks &amp; funds · <b>${c.crypto}</b> crypto · <b>${c.ranked}</b> setups with a record`;
+    $('ovR').textContent = 'lab ' + ago(R.labUpdatedAt);
+
+    // top pick
+    const tl = R.topList || [];
+    const last = R.topPick?.last;
+    if (tl.length) {
+      const [st, sym] = tl[0].pair.split('|');
+      $('pickSym').textContent = sym; $('pickName').textContent = tl[0].name.replace(' on ' + sym, '');
+      $('pickNote').innerHTML = `Ranked #1 of ${c.ranked} on its own earlier record: <b>${tl[0].trades ?? '—'} trades, avg ${pct(tl[0].avgPct, 2)}</b>, profit factor ${tl[0].profitFactor ?? '—'}. ` +
+        `The desk takes only the first signal from the top 10 each session.` +
+        (R.topPick?.detail ? `<br><span class="faint">Last session: ${esc(R.topPick.detail)}</span>` : '');
+    } else {
+      $('pickSym').textContent = '—'; $('pickNote').textContent = 'No setup has a strong enough record to rank yet.';
+    }
+    $('topList').innerHTML = '<thead><tr><th>#</th><th>Setup</th><th class="r">Trades</th><th class="r">Avg</th></tr></thead><tbody>' +
+      tl.map((r, i) => `<tr><td><span class="rk">${i + 1}</span></td><td class="nm">${esc(r.name)}</td><td class="r">${r.trades ?? '—'}</td><td class="r ${cls(r.avgPct)}">${pct(r.avgPct, 2)}</td></tr>`).join('') + '</tbody>';
+
+    // $100 paper end card
+    const T = R.topPick || {}, st = T.stats || {};
+    const bal = T.hundred ?? 100, ch = bal - 100;
+    $('ecBal').textContent = money(bal);
+    $('ecChg').innerHTML = `<span class="${cls(ch)}">${smoney(ch)} ${pct(ch, 1)}</span>`;
+    $('ecTrades').textContent = st.trades ?? 0;
+    $('ecWin').textContent = st.winRatePct == null ? '—' : st.winRatePct + '%';
+    $('ecMk').textContent = c.markets;
+    $('ecRan').textContent = `${T.sessionsWatched || 0} session${T.sessionsWatched === 1 ? '' : 's'}`;
+    const gl = {trades: '30+ trades', sessions: '20+ sessions', profitFactor: 'PF ≥ 1.3', profitAtDoubleCost: 'profit at 2× cost', bootstrapAboveZero: 'edge > 0'};
+    $('ecGates').innerHTML = T.gates ? Object.entries(gl).map(([k, l]) => `<span class="gate ${T.gates[k] ? 'y' : 'n'}">${T.gates[k] ? '✓' : '✗'} ${l}</span>`).join('') :
+      '<span class="gate">Live money only after all 5 gates</span>';
+    spark(T.curve || [100]);
+
+    // history test
+    const h = R.history;
+    if (h && h.hundred) {
+      const rows = [['Top pick', h.hundred.top1], ['Top pick, hourly', h.hundred.top1live], ['Hourly + RH exits', h.hundred.hbtick_top1], ['Top 3', h.hundred.top3], ['Every trade', h.hundred.every], ['Hold SPY', h.hundred.spyHold]].filter(r => r[1] != null);
+      const span = Math.max(5, ...rows.map(r => Math.abs(r[1] - 100)));
+      const vc = String(h.verdict).startsWith('PROMISING') ? 'mid' : h.verdict === 'MIXED' ? 'mid' : '';
+      $('hist').innerHTML = `<div class="muted mono" style="font-size:11.5px;margin-bottom:8px">$100 → after ${h.period?.evalSessions ?? '—'} sessions (${esc(h.period?.evalStart)} to ${esc(h.period?.end)}), ${h.universe?.withData ?? '—'} stocks</div>
+        <div class="bars">${rows.map(([l, v]) => { const d = v - 100, w = Math.abs(d) / span * 50;
+          return `<div class="bar"><span>${l}</span><span class="tr"><i style="${d >= 0 ? 'left:50%' : 'right:50%'};width:${w}%;background:${d >= 0 ? 'var(--up)' : 'var(--down)'}"></i></span><span class="v ${cls(d)}">${money(v)}</span></div>`; }).join('')}</div>
+        <div class="verdict"><span class="vchip ${vc}">${esc(h.verdict)}</span>${esc(h.text)}</div>
+        ${h.bracket ? `<p class="p"><b>${h.bracket.passed ? 'Ready for paper:' : 'Not ready:'}</b> ${esc(h.bracket.text)}</p>` : ''}
+        <p class="p">Top pick: ${h.top1?.trades ?? '—'} trades, ${h.top1?.winRatePct ?? '—'}% wins, PF ${h.top1?.profitFactor ?? '—'}. Every trade: ${(h.every?.trades ?? 0).toLocaleString()} trades (${h.every?.tradesPerSession ?? '—'} a session), PF ${h.every?.profitFactor ?? '—'}.</p>`;
+    }
+
+    // every trade lab
+    const e = R.everyTradeLab;
+    if (e) {
+      const lb = R.labLeaderboard || [];
+      $('every').innerHTML = `<div class="big ${cls(e.pnlUsd)}">${smoney(e.pnlUsd)}</div>
+        <p class="p">The "24/7, take every trade it can find" half is already running on paper: <b>${e.trades.toLocaleString()} trades over ${e.sessions} sessions</b> at $${e.positionUsd} each, after costs.</p>
+        <table style="margin-top:8px"><tbody>${lb.map(r => `<tr><td class="nm">${esc(r.name)}</td><td class="r">${r.trades.toLocaleString()}</td><td class="r ${cls(r.pnlUsd)}">${smoney(r.pnlUsd)}</td></tr>`).join('')}</tbody></table>`;
+    }
+
+    // real money
+    const rm = R.realMoney || {};
+    $('real').innerHTML = `<div class="big ${cls(rm.botUsd)}">${smoney(rm.botUsd)}</div>
+      <p class="p">ClaudeBot's ${rm.trades || ''} real trades. The same dollars on the same days in <b>SPY: <span class="${cls(rm.spyUsd)}">${smoney(rm.spyUsd)}</span></b>, in savings: <span class="${cls(rm.savingsUsd)}">${smoney(rm.savingsUsd)}</span>.</p>
+      <p class="p">${esc(rm.verdict || '')}</p>`;
+
+    // full-speed paper test (Alpaca paper account)
+    const F = R.fastPaper, LT = R.liveTopList || [];
+    const fs = (F && F.stats) || {}, fb = F ? (F.hundred ?? 100) : 100;
+    const gl2 = {trades: '30+ trades', sessions: '20+ sessions', profitFactor: 'PF ≥ 1.3', profitAtDoubleCost: 'profit at 2× cost', bootstrapAboveZero: 'edge > 0'};
+    $('fast').innerHTML = `
+      <p class="p" style="margin-top:0">Every 5 minutes in market hours, GitHub checks the 10 setups below on live bars. The first one to fire gets
+        <b>one paper bracket order</b> (stop and target held by the broker), sold by 3:40 ET. Testing whether the <b>$184</b> history result survives real order handling. No real money.</p>
+      <div class="tiles tiles4">
+        <div class="tile"><div class="lbl">$100 →</div><b class="${cls(fb - 100)}">${money(fb)}</b></div>
+        <div class="tile"><div class="lbl">Trades</div><b>${fs.trades ?? 0}</b></div>
+        <div class="tile"><div class="lbl">Win rate</div><b>${fs.winRatePct == null ? '—' : fs.winRatePct + '%'}</b></div>
+        <div class="tile"><div class="lbl">Sessions</div><b>${F ? F.sessions : 0}</b></div>
+      </div>
+      <div class="gates">${Object.entries(gl2).map(([k, l]) => `<span class="gate ${F && F.gates && F.gates[k] ? 'y' : 'n'}">${F && F.gates && F.gates[k] ? '✓' : '✗'} ${l}</span>`).join('')}</div>
+      ${F && F.lastSession && F.lastSession[0] ? `<p class="p">Last session ${esc(F.lastSession[0])}: ${esc(F.lastSession[1])}</p>` : '<p class="p">First session: the next market day.</p>'}
+      ${F && F.recent && F.recent.length ? `<table style="margin-top:8px"><tbody>${F.recent.map(t => `<tr><td>${esc(t.day)}</td><td class="nm">${esc(t.name)} on ${esc(t.symbol)}</td><td class="r ${cls(t.retPct)}">${pct(t.retPct, 2)}</td><td class="r faint">${esc(t.reason)}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${LT.length ? `<div class="lbl" style="margin-top:12px">Watching next session (ranked through ${esc(R.liveTopListAsOf)}, penny-spread costs)</div>
+        <table><tbody>${LT.map((r, i) => `<tr><td><span class="rk">${i + 1}</span></td><td class="nm">${esc(r.name)}</td><td class="r">${r.trades}</td><td class="r ${cls(r.avgPct)}">${pct(r.avgPct, 2)}</td></tr>`).join('')}</tbody></table>` : ''}`;
+  }
+
+  function spark(pts) {
+    const c = $('spark'), r = c.getBoundingClientRect(), x = c.getContext('2d');
+    c.width = Math.round(r.width * DPR); c.height = Math.round(r.height * DPR); x.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const w = r.width, h = r.height;
+    x.clearRect(0, 0, w, h);
+    const lo = Math.min(...pts, 100), hi = Math.max(...pts, 100), sp = hi - lo || 1;
+    const Y = v => h - 4 - (v - lo) / sp * (h - 8);
+    x.strokeStyle = 'rgba(139,145,156,.35)'; x.setLineDash([3, 4]); x.beginPath(); x.moveTo(0, Y(100)); x.lineTo(w, Y(100)); x.stroke(); x.setLineDash([]);
+    if (pts.length < 2) { x.fillStyle = '#5c626d'; x.font = '11px "JetBrains Mono",monospace'; x.fillText('first paper trade after the next session', 2, 12); return; }
+    const up = pts[pts.length - 1] >= 100;
+    x.strokeStyle = up ? '#3ddc84' : '#ff5c6c'; x.lineWidth = 2; x.beginPath();
+    pts.forEach((v, i) => { const X = i / (pts.length - 1) * w; i ? x.lineTo(X, Y(v)) : x.moveTo(X, Y(v)); }); x.stroke();
+  }
+
+  function renderCoins() {
+    const coins = (S && S.coins) || [];
+    $('pCrypto').innerHTML = `<i></i>crypto 24/7: ${ago(S?.generatedAt)}`;
+    $('coins').innerHTML = coins.map(c => `<div class="coin ${c.setup ? 'set' : ''}" data-s="${esc(c.symbol)}"><b>${esc(c.symbol)}</b><span class="${cls(c.change24hPct)}">${pct(c.change24hPct, 2)}</span>
+      <small>${c.setup ? 'setup showing' : esc(c.trend || '—') + ' trend'}</small></div>`).join('') || '<span class="muted">No crypto scan yet.</span>';
+    for (const el of document.querySelectorAll('.coin')) el.onclick = () => select(nodes.find(n => n.m.k === 'crypto' && n.m.s === el.dataset.s));
+  }
+
+  async function load() {
+    const [r, s] = await Promise.all([get('data/claudebot-radar.json'), get('data/claudebot-signal.json')]);
+    if (!r) { $('ovL').textContent = 'Radar data not published yet.'; return; }
+    R = r; S = s || null;
+    if (S && S.coins) {                              // live 24/7 crypto overrides the snapshot
+      const live = new Map(S.coins.map(c => [c.symbol, c]));
+      R.markets = R.markets.filter(m => m.k !== 'crypto').concat(S.coins.map(c => ({s: c.symbol, k: 'crypto', m: c.change24hPct, setup: !!c.setup, trend: c.trend})));
+      R.counts.crypto = S.coins.length; R.counts.markets = R.markets.length;
+    }
+    const keep = selected && selected.m.s;
+    layout(); render(); renderCoins();
+    if (keep) select(nodes.find(n => n.m.s === keep));
+  }
+  size(); load(); requestAnimationFrame(loop);
+  setInterval(load, 5 * 60 * 1000);
+})();
+</script>
+</body>
+</html>

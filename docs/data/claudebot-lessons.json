@@ -107,6 +107,54 @@
     "Proposal 2026-11-22 (Dip audit accepts board-approved edge funds) marked done: shipped 2026-12-01 in a board session. No proposals waiting"
    ],
    "nextTest": "Watch the first live ETH trend trades against the research (60 history trades, PF 2.87); the audit now fails any drift. Compare the cheap-stock live-rule mirror with the live desk once either has 5 closed trades - if the mirror still finds no tight quotes after another week, report that the rule is effectively idle. Day-trade ideas stay rejected (5,057 wide paper trades, best PF 1.15 and falling, unseen backtest still loses); fixed-target Dip exits stay closed (lost before 2023)."
+  },
+  {
+   "week": "2026-12-13",
+   "worked": [
+    "Live Double 7s rule: 7 closed live trades, PF 1.57 by dollars (XLP +3.03% the best); still above the 10-trade rollback line. Open: XLF (since 12-04, about -3.6% at the last mark) and XLY (since 12-09)",
+    "Bitcoin perp paper: 'buy a 1.5% hourly drop' 11 trades, 8 wins, PF 2.74 - but its bootstrap lower bound is still below zero and 11 trades is far from the 30-trade gate",
+    "Dip desk exit research (Dex): no new run since 2026-12-06 when this report was written; current rule PF 2.14 (42 trades to 2022) / 3.44 (141 since 2023) stays the most consistent; +2% target 1.06/2.15, +3% target 0.90/2.53, 15-day hold 2.14/3.50, 3% stop 1.84/2.34. Research only; the board picks"
+   ],
+   "didNotWork": [
+    "Live 3-down-days rule: first 2 live trades both lost (XLY -2.61%, XLV -2.07%, both sold on the 'up close' exit). Its paper desk agrees: 12 closed, 25% wins, PF 0.14. 8 more live trades before the automatic rollback can judge it",
+    "Paper Double 7s: 12 closed, PF 0.28 (-$4.25) - paper and live (PF 1.57) still disagree",
+    "Scoreboard: bot -$36.38 vs SPY +$0.94 vs savings +$0.28 on the same dollars and days (the 2026-11-16 PAYS option is still most of the loss)",
+    "Market-wide day-trade lab had silently recorded nothing since 2026-12-04: GitHub started its after-close slot the next morning UTC, before that day's open, so every run found no bars and finished green. After the fix it caught up 5 sessions: gap-down PF 1.09 (864 trades, was 1.15), midday momentum 1.01, VWAP 0.70, ORB 0.76",
+    "Cheap-stock live-rule mirror: still 0 trades after 2 weeks (no quote tight enough for the live desk's 15% spread cap); the live cheap-stock rule is effectively idle, and the live options desk bought nothing this week",
+    "Small day-trade desk: gap-down buy 39 paper trades PF 1.82 over 14 sessions, but the same rule at the time the bot could really buy ('live timing') is 35 trades PF 0.93 - the edge is in the first minutes the bot cannot reach, so not a candidate",
+    "Buffett paper screens: -$9.73 and -$11.12 on $250 vs SPY -$7.83 since 12-04; copycat 'just Nokia' -6.6% (-1.9 pts vs SPY). Too early, but behind SPY",
+    "The governor denied 7 Dip buys on Dec 9 and Dec 11 because sizing rounded a cent over its 25% line (fixed 2026-12-12 in a board session)"
+   ],
+   "changed": [
+    "Dip edges (Double 7s, 3 down days): the planner now proposes no new buy once a rule has 10+ live trades at PF < 1.0, instead of waiting for edge_promote's after-close run; the audit replays each edge's live record and fails on any buy after its rollback point (warns while the switch-off is pending). Only blocks buys; 6 planner + 8 audit test cases; audit 22/22 on the Risk team",
+    "Market-wide lab: with no day given it now records every finished session of the last two weeks it missed (holidays/early closes from mktcal, up to 5 per run). New test in CI. Paper only",
+    "No proposal: the lab's new 'promising' pairs (VWAP dip on UAL 22 trades PF 1.83, DAL 21 PF 1.52, SMCI 20 PF 1.46) are 3 picks out of hundreds of pairs, VWAP dip overall is PF 0.70, and the unseen day-trade backtest still loses - not confirmed on unseen data"
+   ],
+   "nextTest": "Watch 3-down-days toward its 10-live-trade rollback (now 0 for 2; the planner and audit now enforce it the same hour). Check the lab keeps a day per session now; if the UAL/DAL VWAP pairs still hold PF >= 1.3 after 40+ trades each, run them on unseen history before any proposal. Day-trade rules stay rejected otherwise; fixed-target Dip exits stay closed (lost before 2023)."
+  },
+  {
+   "week": "2026-12-20",
+   "worked": [
+    "Live Double 7s: 9 closed live trades, net +$0.26, PF 1.14 (was 7 trades, PF 1.57): XLF -3.07% (12-04 to 12-18) and XLY +0.29% (12-09 to 12-18) closed this week. Open: XLV since 12-14. Above the 10-trade rollback line",
+    "Top-pick research (board 2026-12-19): one trade a session from the 10 best-ranked pairs turned $100 into $315.64 on 2025-26 history vs $124.55 holding SPY, while taking every trade lost ($81.17). Caveats: newer half PF 1.23, the edge is gone at ~0.16%/side more spread, 60% of picks need 5-minute monitoring; the hourly-tradable version made $169.30 (PF 1.18). The forward paper test on the Alpaca PAPER account starts 2026-12-21",
+    "Bitcoin perp paper 'buy a 1.5% hourly drop': 16 trades, 11 wins, PF 2.93 (3x) - still short of 30 trades and the bootstrap gate",
+    "'Dip rule on 14 funds' paper: 8 closed, 3 wins, +$0.56, PF 1.65 - too few to judge",
+    "Dip desk exit research (Dex, 2026-12-20 run; PF to-2022 / 2023-now): current rule 2.14 / 3.44 (42 / 141 trades); 15-day hold 2.14 / 3.50; 3% stop 1.84 / 2.34; +2% target 1.06 / 2.15; +3% target 0.90 / 2.53. The current rule stays the most consistent. Research only; the board picks"
+   ],
+   "didNotWork": [
+    "Paper '3 down days': 16 closed, 3 wins, PF 0.09 (-$4.91; was 12 trades PF 0.14). Live still 0 for 2. Proposal 2026-12-20-down3-early-off asks the board to switch off its new buys now",
+    "Paper Double 7s: 12 closed, PF 0.28 (no new paper trade since 12-04); paper and live (PF 1.14) still disagree",
+    "Cheap-stock calls paper: 8 closed, 1 win, PF 0.04 (-$125.80); cheap dip calls 2 closed, 0 wins. The board widened the live cheap-stock rule this morning ('More option trades then') after seeing the affordable research slice (26 trades in 3 years, PF 1.04, -$48.60 with real gaps); live and paper agree it has not made money yet",
+    "Live executor coverage: the dip desk logged runs on only 2 of 5 sessions (12-14 and 12-18); the watchdog flagged 'no action for 4,318 minutes' on 12-17 while XLV was held. The board session today changed the gate (held positions and repeat signals no longer force every run)",
+    "Scoreboard: bot -$36.01 vs SPY +$2.68 vs savings +$0.31 on the same dollars and days",
+    "Market-wide lab (1,120+ trades a strategy): gap-down PF 1.10, midday momentum 0.90 (was 1.01), VWAP dip 0.73, ORB 0.79, gap-down at live timing 0.68. The 'promising' list churns: last week's UAL and DAL VWAP pairs (PF 1.83 / 1.52) fell off it within 7 more trades each; this week's top pair is VWAP on SNAP (23 trades, PF 1.95). Single pairs picked from hundreds are noise until ranked walk-forward"
+   ],
+   "changed": [
+    "Top-pick research gets two backup evening slots (02:17 and 10:37 UTC) that skip in seconds when the top list already covers the last finished session; scheduled runs no longer cancel a replay in progress. The full-speed paper test reads this list at 13:20 UTC and GitHub starts this repo's evening slots hours late",
+    "Audit: two COO warnings when the market-wide lab or the fast-paper top list is behind the last finished session (the lab once went quiet for 9 days while every run was green). Audit 42/42 (COO 9/9)",
+    "Proposal 2026-12-20-down3-early-off waiting for the board (risk reduction only)"
+   ],
+   "nextTest": "Fast-paper first week: compare real Alpaca paper fills with the research's tick-cost expectation (avg trade and spread paid). If the board agrees, down3 goes off; if not, watch it toward the 10-trade rollback. Single 'promising' lab pairs stay rejected as proposals (they churn week to week); only the walk-forward top list is tested. Day-trade rules and fixed-target Dip exits stay closed (lost on unseen data / before 2023)."
   }
  ]
 }

@@ -3,6 +3,12 @@
 The board told the CEO to automatically add whatever the office needs so the company makes money.
 A weekly CEO run follows this file. It never places, cancels or changes broker orders.
 
+## Current controlling mandate — December 11, 2026
+
+Aspirational monthly net trading profit milestones before personal taxes: $100 minimum objective, $1,000 stretch objective, $5,000 ultimate objective. Two-month performance review: February 11, 2027. These are evaluation targets, not forecasts, mandatory trading quotas, or permission to increase risk. Report actual trailing 30-day broker-confirmed net profit and cash-flow-adjusted equity growth, or unknown if unreconciled. December 18: reconcile losses and repair failures; December 25: compare research strategies; January 8: review forward evidence; January 22: assess execution readiness; February 11: report verified results and gaps. Never accelerate admission or relax evidence requirements to meet a date. Retain profits for compounding without transfers. Only existing dedicated account cash; no deposits, transfers, borrowing, margin or paid services. No new live exposure while canonical admission is locked. This section supersedes every historical live exception and automatic promotion instruction below; research and risk-reducing exit management remain separate.
+
+Weekly CEO scorecard: reconcile broker-confirmed fills and net P&L privately; separate paper, backtest and live results; measure time-weighted return, drawdown, spread, slippage and fees against cash and a passive broad-market benchmark. Report missing data as unknown. Research independent time-ordered samples with realistic executable prices and doubled-cost stress; require positive forward expectancy and the canonical admission thresholds before proposing changes. Never automatically promote or change live risk. Prioritize two improvements per review, retire persistent losers, and retain reproducible tests. No trade quotas or guaranteed returns. No private account data in public commits.
+
 ## Each run
 1. Review the week: `docs/data/claudebot-*.json` (live: dip, optbuy, options spreads, crypto; paper:
    paper-ledger, daytrade-paper, daytrade-wide incl. `promising`/`leaderboard`; optbuy-scan; audit),
@@ -78,3 +84,20 @@ gates on executable paper prices is pre-approved for real money:
   with doubled costs, bootstrap lower bound > 0. A mode that cannot be executed by the bot (spreads:
   Robinhood blocks agent multi-leg orders) or cannot fit under the caps (dip calls at the current
   account size) is reported to the board instead.
+
+## Board order 2026-12-19: "Do this" (TikTok: "Opus scans 416 markets, trades only the top one, 24/7")
+- The market-wide lab now scans ~440 stocks/ETFs (`claudebot/wide_universe.json` extras) and runs a **Top-pick paper
+  desk** (`claudebot/top_pick.py`): one $25 pretend trade a session, the first signal from the 10 best strategy+stock
+  pairs ranked on earlier sessions only. Ledger: `docs/data/claudebot-daytrade-wide.json` `topPick`.
+- History test: `claudebot/top_pick_research.py` (weekly) compares top pick vs every trade vs holding SPY since 2025.
+- Market Radar page (`docs/radar.html`, data `docs/data/claudebot-radar.json`): the sphere of every market scanned.
+- The "take every trade it can find" half of the pitch is NOT adopted: the lab has paper-traded exactly that since
+  2026-11-02 and it loses after costs. Top-pick goes live only through the 2026-11-06 gates (30+ paper trades over
+  20+ sessions, PF >= 1.3, profit at doubled cost, bootstrap > 0), inside the governor's unchanged caps.
+- Board 2026-12-19 follow-up ("do whatever makes the most"): traded the way the hourly executor can (Robinhood OCO
+  exits), Top-pick's edge was gone ($100 -> ~$113 vs ~$125 SPY); only the 5-minute version with penny-spread costs
+  beat SPY (~$184). `claudebot/fast_paper.py` + `.github/workflows/claudebot-fast-paper.yml` now forward-test that
+  version on the repo's **Alpaca PAPER account** (paper-api only, asserted; never Robinhood): the evening research
+  publishes `liveTopList`, the morning job places one paper bracket order on the first top-list signal, the close job
+  sells by 15:40 ET and logs real paper fills to `docs/data/claudebot-fast-paper.json`. It can't reach real money: the
+  hourly Robinhood executor can't trade it at this speed, and anything live still needs the 2026-11-06 gates.
