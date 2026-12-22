@@ -202,6 +202,18 @@ def throttle(reasons, since_prev, last_run, now):
     return keep, wait, since
 
 
+def is_buy_signal(r):
+    """A reason that only asks for a new buy. Sells, stops, holding checks and failed checks are not."""
+    return r.startswith(("options desk: dip signal on ", "Dip desk: buy ")) or (r.startswith("crypto trend desk: ") and r.endswith("(buy check)"))
+
+
+def drop_locked_buys(reasons, locked):
+    """(reasons to act on, buy signals the governor's lock would deny anyway)."""
+    if not locked:
+        return reasons, []
+    return [r for r in reasons if not is_buy_signal(r)], [r for r in reasons if is_buy_signal(r)]
+
+
 def main():
     global H
     H = {"APCA-API-KEY-ID": os.environ["ALPACA_API_KEY"], "APCA-API-SECRET-KEY": os.environ["ALPACA_API_SECRET"], "User-Agent": "teststock"}
@@ -296,6 +308,12 @@ def main():
     if hr:
         out["needed"] = True
         out["reasons"].extend(hr)
+    # 2026-12-22: while the governor locks live buys, a buy signal cannot become an order: don't wake a run for it.
+    import buy_lock
+    out["buysLocked"] = buy_lock.locked()
+    out["reasons"], blocked = drop_locked_buys(out["reasons"], out["buysLocked"])
+    if blocked:
+        out["blockedByLock"] = blocked
     prev = load(OUT, {}) or {}
     keep, wait, since = throttle(out["reasons"], prev.get("signalSince"), last_full_run(
         [load(os.path.join(ROOT, "docs", "data", f), {}) for f in ("claudebot-dip-ledger.json", "claudebot-optbuy-ledger.json")]), now)

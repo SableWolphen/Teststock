@@ -175,6 +175,15 @@ def run(now=None):
     except Exception as e:  # noqa: BLE001
         gov_ok, gdet = False, f"governor missing or broken: {e}"
     g.check("options", "Risk governor in place and not loosened", gov_ok, gdet)
+    try:
+        import buy_lock
+        _locked = buy_lock.locked()
+    except Exception:  # noqa: BLE001
+        _locked = False
+    _on = [n for n, f in (("Dip", "dip_config.json"), ("options-buying", "optbuy_config.json")) if (load(D("claudebot", f), {}) or {}).get("enabled")]
+    g.check("options", "Desks marked live can actually buy", not (_locked and _on),
+            f"the governor refuses every new live buy (PR #139, 2026-12-22) while these desks are switched on: {', '.join(_on)}; sells still work. The board decides whether to keep the lock"
+            if _locked and _on else "governor lock and desk switches agree", level="warn")
     _live = oled.get("mode", "paper") == "live"
     g.check("options", "Live spreads carry a recorded board order", (not _live) or bool((ocfg.get("boardApproval") or {}).get("approvalId")),
             "paper only" if not _live else ("live by board order " + (ocfg.get("boardApproval") or {}).get("approvalId", "MISSING")))
