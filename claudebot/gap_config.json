@@ -1,0 +1,39 @@
+{
+  "enabled": false,
+  "symbols": ["SMH", "XLK", "QQQ", "SPY", "IWM", "DIA", "KRE"],
+  "entry": {
+    "gapPct": 1.0,
+    "buyWindowET": ["09:40", "10:30"],
+    "note": "Buy at the first run of the day (8:44 CT = 9:44 ET) when a fund opened at least 1% below yesterday's close and is still below that close. One trade a day, one position at a time, strongest fund first (list order: most paper trades and wins)."
+  },
+  "exit": {
+    "stopPct": 1.0,
+    "target": "yesterday's close",
+    "sellByET": "15:40",
+    "note": "Checked at every hourly run: sell if the price is at or below the 1% stop, at or above yesterday's close, or it is the last run before 15:40 ET (the 2:44 CT run sells whatever is left). Robinhood rests stop orders only for whole shares, so a fractional position has no resting stop: the loss on a fast drop can be bigger than 1%."
+  },
+  "risk": {
+    "positionPctOfAccount": 25,
+    "minPositionUsd": 1,
+    "maxOpenPositions": 1,
+    "minBuyingPowerAfterUsd": 1
+  },
+  "goLive": {
+    "paperStrategy": "gaplive",
+    "minTrades": 30,
+    "minSessions": 20,
+    "minProfitFactor": 1.3,
+    "doubledCostsMustProfit": true,
+    "bootstrapLowerBoundAbove": 0,
+    "historyTestMustProfit": true,
+    "note": "gap_bot.py ready checks these against the paper desk's live-timing record (gaplive) and the 2025-now history test. Passing does NOT switch the desk on: turning on real money needs the board's yes (enabled true plus a boardApproval)."
+  },
+  "rollback": {
+    "afterTrades": 10,
+    "minProfitFactor": 1.0
+  },
+  "boardApproval": null,
+  "changeLog": [
+    "2026-12-11: board (user) asked to build the gap-down rule switched off until its test passes. Desk built OFF. The live version is tested separately as 'gaplive' (9:45 ET entry, hourly stop/target checks, 15:45 ET sell) because the account holds fractional shares, which can't carry a resting stop."
+  ]
+}

@@ -20,6 +20,7 @@ facts.json:
                           "expirations": ["2026-11-06", ...]}},
   "candidates": [{"symbol": "SPY", "id": "...", "strike": 729, "expiration": "2026-11-13",
                   "bid": 1.84, "ask": 1.88, "delta": -0.22}],
+  "strikesFetched": {"SPY|2026-11-13": [729, 728]},   # every strike looked up, found or not
   "legs": {"<id>": {"bid": 1.2, "ask": 1.25}}
 }
 Entry and exit prices for the decision are deliberately pessimistic: halfway between
@@ -189,29 +190,38 @@ def plan(facts, cfg, ledger):
         if not exps:
             reasons.append(f"{sym} no 7-16 day expiry")
             continue
-        exp = min(exps, key=lambda d: abs((date.fromisoformat(d) - local.date()).days - e["targetDte"]))
-        cands = [c for c in facts.get("candidates", []) if c["symbol"] == sym and c["expiration"] == exp]
-        if not cands:
-            dte = (date.fromisoformat(exp) - local.date()).days
-            return dict(actions=[dict(do="need_contracts", symbol=sym, expiration=exp, type="put",
-                                      strikes=est_strikes(S, closes, dte, e["maxShortDelta"]))])
-        by_strike = {float(c["strike"]): c for c in cands}
-        found = None
-        for K in sorted(by_strike, reverse=True):
-            sh = by_strike[K]
-            if sh.get("delta") is None or abs(float(sh["delta"])) > e["maxShortDelta"]:
-                continue
-            lg = by_strike.get(K - w)
-            if not lg:
-                continue
-            found = (K, sh, lg)
-            break
+        # nearest expiry first; one that has no $1-wide pair (e.g. SPY 2027-01-04 lists only $5 strikes) falls
+        # through to the next, and a strike already looked up is never asked for again (2026-12-22)
+        asked_all, found, ask = facts.get("strikesFetched") or {}, None, None
+        for exp in sorted(exps, key=lambda d: abs((date.fromisoformat(d) - local.date()).days - e["targetDte"])):
+            cands = [c for c in facts.get("candidates", []) if c["symbol"] == sym and c["expiration"] == exp]
+            asked = {float(k) for k in asked_all.get(f"{sym}|{exp}", [])}
+            by_strike = {float(c["strike"]): c for c in cands}
+            if not cands:
+                dte = (date.fromisoformat(exp) - local.date()).days
+                want = est_strikes(S, closes, dte, e["maxShortDelta"])
+            else:
+                for K in sorted(by_strike, reverse=True):
+                    sh = by_strike[K]
+                    if sh.get("delta") is None or abs(float(sh["delta"])) > e["maxShortDelta"]:
+                        continue
+                    lg = by_strike.get(K - w)
+                    if not lg:
+                        continue
+                    found = (K, sh, lg)
+                    break
+                if found:
+                    break
+                hi = max(by_strike)
+                low = by_strike[hi].get("delta") is not None and abs(float(by_strike[hi]["delta"])) <= e["maxShortDelta"]
+                want = [int(hi) + k for k in (3, 2, 1)] if low else []   # our strike guess was too low: look higher
+            want = [k for k in want if float(k) not in asked]
+            if want:
+                ask = dict(do="need_contracts", symbol=sym, expiration=exp, type="put", strikes=want)
+                break
+        if ask:
+            return dict(actions=[ask])
         if not found:
-            hi = max(by_strike)
-            if by_strike[hi].get("delta") is not None and abs(float(by_strike[hi]["delta"])) <= e["maxShortDelta"]:
-                # our strike guess was too low: fetch a few strikes higher
-                return dict(actions=[dict(do="need_contracts", symbol=sym, expiration=exp, type="put",
-                                          strikes=[int(hi) + k for k in (3, 2, 1)])])
             reasons.append(f"{sym} no $1-wide pair at delta <= {e['maxShortDelta']}")
             continue
         K, sh, lg = found

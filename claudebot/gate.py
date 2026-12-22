@@ -101,6 +101,107 @@ def stop_alerts(rows, market):
             for r in rows if r.get("lastPrice") is not None and r["lastPrice"] <= r["stopPrice"]]
 
 
+# Board 2026-12-20 ("Smarter gate"): how close a held Dip position must be to a sell level or its stop
+# before the gate asks for a full Robinhood run, and how long the opening and closing check windows are.
+NEAR_SELL_PCT = 0.3        # within 0.3% below the sell level (about one 5-minute move)
+NEAR_STOP_PCT = 0.3        # within 0.3% above the stop price
+OPEN_CHECK_MIN = 35        # 8:30-9:05 CT: the 8:44 run reconciles positions and orders
+CLOSE_CHECK_MIN = 35       # the last 35 minutes: the 2:44 run
+EARLY_CLOSE_CHECK_MIN = 50 # on a noon early close, the 11:14 run is the last one
+SCHEDULED = "Dip holding: scheduled "
+
+
+def holding_reasons(held, rows, now, market, outlook_error=None):
+    """Reasons a held Dip position needs a full broker run right now (empty list = it can wait).
+
+    Fails safe: no outlook, a missing row, a missing price or an unknown rule all ask for a full run.
+    A sell that is actually due (including the Dip rule's RSI(2) bounce) is caught by the planner replay."""
+    if not market or not held:
+        return []
+    loc = now.astimezone(CT)
+    since_open = loc.hour * 60 + loc.minute - mktcal.OPEN_MIN
+    to_close = mktcal.minutes_to_close(now)
+    out = []
+    if since_open < OPEN_CHECK_MIN:
+        out.append(SCHEDULED + "opening check: verify broker position, open orders and protective exits")
+    early = mktcal.close_minute(loc.date()) != mktcal.CLOSE_MIN
+    if to_close is not None and to_close <= (EARLY_CLOSE_CHECK_MIN if early else CLOSE_CHECK_MIN):
+        out.append(SCHEDULED + "closing check: verify broker position, open orders and protective exits")
+    if outlook_error is not None or rows is None:
+        return out + ["Dip holding: exit outlook unavailable; full run checks live"]
+    by_sym = {r.get("symbol"): r for r in rows}
+    session = loc.date().isoformat()
+    for p in held:
+        r = by_sym.get(p["symbol"])
+        if not r or r.get("lastPrice") is None or not (r.get("sellAt") or {}).get("price") or not r.get("stopPrice"):
+            out.append(f"Dip holding: {p['symbol']} price or levels unavailable; full run checks live"); continue
+        if r.get("rule") not in ("double7", "down3", "dip"):
+            out.append(f"Dip holding: {p['symbol']} rule {r.get('rule')} not modelled; full run checks live"); continue
+        if r.get("boughtThisSession"):
+            continue                                   # sell checks start next session
+        px, lvl, stop = float(r["lastPrice"]), float(r["sellAt"]["price"]), float(r["stopPrice"])
+        if px >= lvl * (1 - NEAR_SELL_PCT / 100):
+            out.append(f"Dip holding: {p['symbol']} near its sell level (${px:.2f} vs ${lvl:.2f})")
+        if px <= stop * (1 + NEAR_STOP_PCT / 100):
+            out.append(f"Dip holding: {p['symbol']} near its stop (${px:.2f} vs ${stop:.2f})")
+        if r.get("timeLimit") and r["timeLimit"] <= session:
+            out.append(f"Dip holding: {p['symbol']} reached its time limit")
+    return out
+
+
+# Board 2026-12-20 ("Smarter gate"): a buy signal that the last full run already looked at and passed on
+# (no free cash, no option that fits) used to make every hourly run repeat the same check. Such a repeat
+# now waits up to RECHECK_MIN minutes after that run. New signals, sells, stops, holding checks and
+# failed checks never wait.
+RECHECK_MIN = 120
+INFO_ONLY = ("crypto position held",)
+
+
+def _ts(v):
+    try:
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def last_full_run(ledgers):
+    """Time of the newest full Claude run: every full run logs to the Dip and options-buying ledgers."""
+    ts = [_ts((led.get("runs") or [{}])[-1].get("t")) for led in ledgers if isinstance(led, dict) and led.get("runs")]
+    ts = [t for t in ts if t]
+    return max(ts) if ts else None
+
+
+def _signal_keys(r):
+    """Per-symbol keys for a repeatable buy signal, so a list that gains or loses a symbol between checks
+    does not count the others as new. None = not repeatable (never waits)."""
+    if r.startswith("options desk: dip signal on "):
+        return ["opt:" + x.strip() for x in r[len("options desk: dip signal on "):].split(",") if x.strip()]
+    if r.startswith("Dip desk: buy "):
+        return ["dip:" + r[len("Dip desk: buy "):].split(" ")[0]]
+    return None
+
+
+def throttle(reasons, since_prev, last_run, now):
+    """Split reasons into (now, waiting, since). since maps each signal key seen this session to when it first appeared.
+    A repeatable reason waits only if every symbol in it was already there before the last full run."""
+    today = now.astimezone(CT).date()
+    # remember every signal seen this session, so one that flickers off for a check is not new again
+    since = {k: v for k, v in (since_prev or {}).items() if _ts(v) and _ts(v).astimezone(CT).date() == today}
+    keep, wait = [], []
+    fresh = last_run is not None and (now - last_run) < timedelta(minutes=RECHECK_MIN)
+    for r in reasons:
+        keys = _signal_keys(r)
+        if keys is None:
+            keep.append(r); continue
+        seen = True
+        for k in keys:
+            first = _ts((since_prev or {}).get(k)) or now
+            since[k] = first.isoformat().replace("+00:00", "Z")
+            seen = seen and fresh and first < last_run
+        (wait if seen else keep).append(r)
+    return keep, wait, since
+
+
 def main():
     global H
     H = {"APCA-API-KEY-ID": os.environ["ALPACA_API_KEY"], "APCA-API-SECRET-KEY": os.environ["ALPACA_API_SECRET"], "User-Agent": "teststock"}
@@ -117,11 +218,10 @@ def main():
     sp = importlib.util.spec_from_file_location("db", os.path.join(HERE, "dip_bot.py")); db = importlib.util.module_from_spec(sp); sp.loader.exec_module(db)
     cfg, led = db.load(db.CONFIG), db.load(db.LEDGER)
     held = db.positions(led)
-    # Broker positions can require a defensive exit even when a paper-price
-    # gate has no new entry signal. Schedule a full read-only reconciliation.
-    if market and held:
-        out["needed"] = True
-        out["reasons"].append("Dip holding: verify broker position, open orders and protective exits")
+    # A held Dip position used to make every run a full Robinhood check, even when nothing could sell.
+    # Board 2026-12-20 ("Smarter gate"): the full check now happens at the opening and closing runs, or
+    # when a holding is close to its sell level, its stop or its time limit (holding_reasons, below the
+    # outlook). The planner replay further down still calls a run the moment a sell is actually due.
     # other live desks that need Robinhood attention whenever they hold something
     _oled = load(os.path.join(ROOT, "docs", "data", "claudebot-optbuy-ledger.json"), {}) or {}
     _ocfg = load(os.path.join(HERE, "optbuy_config.json"), {}) or {}
@@ -191,14 +291,26 @@ def main():
         out["stopAlerts"] = stop_alerts(rows, market)
     except Exception as e:  # noqa: BLE001
         out["outlookError"] = str(e)[:120]
+    hr = holding_reasons(held, out.get("outlook", {}).get("positions") if "outlook" in out else None,
+                         now, market, out.get("outlookError"))
+    if hr:
+        out["needed"] = True
+        out["reasons"].extend(hr)
+    prev = load(OUT, {}) or {}
+    keep, wait, since = throttle(out["reasons"], prev.get("signalSince"), last_full_run(
+        [load(os.path.join(ROOT, "docs", "data", f), {}) for f in ("claudebot-dip-ledger.json", "claudebot-optbuy-ledger.json")]), now)
+    out["signalSince"] = since
+    if wait:
+        out["waiting"] = wait
+    out["needed"] = any(not r.startswith(INFO_ONLY) for r in keep)
     # Call Claude right away when a trade is ready (board order 2026-11-02). At most once per 40 min
     # for the same reasons, so one signal never starts a pile of runs. The workflow does the call
     # AFTER pushing this file, so the called run reads needed=true.
-    prev = load(OUT, {}) or {}
     last_at, last_why = prev.get("lastCallAt"), prev.get("lastCallReasons")
     out["lastCallAt"], out["lastCallReasons"] = last_at, last_why
     stale = not last_at or now - datetime.fromisoformat(last_at.replace("Z", "+00:00")) > timedelta(minutes=40)
-    call_reasons = list(out["reasons"])
+    # The opening and closing checks are what the 8:44 / 2:14 / 2:44 scheduled runs are for: no extra call.
+    call_reasons = [r for r in keep if not r.startswith(SCHEDULED) and not r.startswith(INFO_ONLY)]
     out["callClaude"] = bool(call_reasons and out["needed"] and market and (stale or last_why != call_reasons))
     if out["callClaude"]:
         out["lastCallAt"], out["lastCallReasons"] = out["generatedAt"], call_reasons

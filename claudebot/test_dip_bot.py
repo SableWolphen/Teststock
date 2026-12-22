@@ -64,7 +64,7 @@ db.options_open = lambda: True
 a = act({**F, "skip": ["SPY"]}); assert a["do"] != "buy" or a["symbol"] != "SPY", a
 # small account (board 2026-11-19 "always be trading"): $5 minimum, 25% of the account, so ~$23 free cash still buys
 cfg["risk"].update(positionUsd=5, positionPctOfAccount=25, deployAllCash=True)
-a = act({**F, "accountValue": 81.1, "buyingPower": 22.71}); assert a["do"] == "buy" and a["dollarAmount"] == "20.27", a
+a = act({**F, "accountValue": 81.1, "buyingPower": 22.71}); assert a["do"] == "buy" and a["dollarAmount"] == "20.26", a
 assert act({**F, "accountValue": 81.1, "buyingPower": 4})["do"] == "none"
 # park the idle cash in VOO (board 2026-11-20 "make as much money as possible by holding")
 cfg["risk"]["park"]["enabled"] = True
@@ -77,6 +77,11 @@ assert act({**F, "buyingPower": 3, "accountValue": 80}, PK)["do"] == "need_symbo
 FP = {**F, "buyingPower": 3, "accountValue": 80, "symbols": {**F["symbols"], "VOO": {"price": 610, "heldQty": 0.1}}}
 a = act(FP, PK); assert a["do"] == "sell_park" and a["quantity"] == "0.100000", a          # a dip needs the cash: sell the park first
 a = act({**FP, "buyingPower": 64, "symbols": {**FP["symbols"], "VOO": {"price": 610, "heldQty": 0}}}, {**LED}); assert a["do"] == "buy" and a["symbol"] == "SPY", a
+# loss limits (board 2026-12-11): the live planner proposes no buys and no park sale while braked
+_brk = {"brakeUntil": "2099-01-01", "brakeReason": "test"}
+_a = db.plan(copy.deepcopy(FP), cfg, copy.deepcopy(PK), _brk)["actions"][0]; assert _a["do"] == "none" and "loss limits" in _a["reason"], _a
+_a = db.plan(copy.deepcopy({**NOD, "buyingPower": 30, "accountValue": 80}), cfg, copy.deepcopy(LED), _brk)["actions"][0]; assert _a["do"] == "none", _a
+_a = db.plan(copy.deepcopy(FP), cfg, copy.deepcopy(PK), {})["actions"][0]; assert _a["do"] == "sell_park", _a   # no brake: unchanged
 print("all dip desk scenarios pass")
 
 # partial sale (board trim to 25%): the sold part becomes a finished trade, the rest stays open at its cost
@@ -90,3 +95,50 @@ with tempfile.TemporaryDirectory() as _d:
     assert db.main(["trim", "--symbol", "DIA", "--price", "510", "--qty", "0.05", "--account-value", "110", "--reason", "x"]) == 2   # cannot trim the whole position
     db.LEDGER = _orig
 print("trim ok")
+
+# 2026-12-12: sizing never rounds past the governor's hard 25% ceiling (Dec 9 and Dec 11 buys were denied for 1 cent)
+import governor as _gv
+for _av in (67.07, 65.63, 66.02, 81.1, 117.33):
+    _a = act({**F, "accountValue": _av, "buyingPower": 200})
+    if _a["do"] == "buy":
+        _u = float(_a["dollarAmount"])
+        assert _u <= _av * _gv.HARD["dip.maxPctOfAccount"] / 100, (_av, _u)
+
+# CEO 2026-12-13: an edge rule past its auto-rollback point (10+ live trades, PF < 1.0) proposes no new buy,
+# even before edge_promote.py switches it off after the close. Other rules and exits are unaffected.
+db.options_open = lambda: True
+_ec = copy.deepcopy(cfg); _ec["risk"]["park"] = {"enabled": False}; _ec["edges"] = {"double7": {"enabled": True, "k": 7, "maxHoldDays": 10, "symbols": ["DIA"]}}
+_EF = {**F, "symbols": {"SPY": {"price": up[-1] + 1, "closes": up, "heldQty": 0}, "QQQ": {"price": up[-1] + 1, "closes": up, "heldQty": 0},
+                        "DIA": {"price": dip[-1] - 2, "closes": dip, "heldQty": 0}}}
+def _eact(trades): return db.plan(copy.deepcopy(_EF), _ec, {"open": None, "trades": trades, "runs": []})["actions"][0]
+_t = lambda pnl, rule="double7": {"rule": rule, "pnlUsd": pnl, "symbol": "XLF", "enteredAt": "2026-11-20T15:00:00Z", "exitedAt": "2026-11-21T15:00:00Z"}
+_a = _eact([]); assert _a["do"] == "buy" and _a["symbol"] == "DIA" and _a["rule"] == "double7", _a          # edge buys normally
+_a = _eact([_t(-1)] * 9); assert _a["do"] == "buy", _a                                                    # 9 trades: too few to roll back
+_a = _eact([_t(-1)] * 6 + [_t(1)] * 4); assert _a["do"] == "none" and "double7 rolled back" in _a["reason"], _a   # 10 trades, PF 0.67
+_a = _eact([_t(-1)] * 5 + [_t(1.2)] * 5); assert _a["do"] == "buy", _a                                     # 10 trades, PF 1.2: still live
+_a = _eact([_t(-1, "down3")] * 12); assert _a["do"] == "buy", _a                                           # another rule's losses do not count
+_a = _eact([_t(0)] * 10); assert _a["do"] == "none", _a                                                     # 10 flat trades: PF 0, rolled back
+assert db.edge_rollback_due({"trades": [_t(-1)] * 10}, "double7") and not db.edge_rollback_due({}, "double7")
+print("edge rollback guard ok")
+
+# 2026-12-22: the $25 options reserve follows the live options-buying desk, not only the (paper) spread desk
+with tempfile.TemporaryDirectory() as _d:
+    _m = importlib.util.module_from_spec(spec); spec.loader.exec_module(_m)
+    _m.OPTIONS_LEDGER, _m.OPTBUY_LEDGER, _m.OPTBUY_CONFIG = (_d + x for x in ("/s.json", "/l.json", "/c.json"))
+    def _w(enabled=True, held=()):
+        _j.dump({"mode": "paper", "open": None}, open(_m.OPTIONS_LEDGER, "w")); _j.dump({"positions": list(held)}, open(_m.OPTBUY_LEDGER, "w"))
+        _j.dump({"enabled": enabled, "risk": {"pauseBelowAccountValueUsd": 60}}, open(_m.OPTBUY_CONFIG, "w"))
+    _r = {"minBuyingPowerAfterUsd": 1, "reserveForOptionsUsd": 25}
+    _w(); assert _m.cash_reserve(_r, 66) == 25                       # on and flat: keep $25
+    assert _m.cash_reserve(_r, 58) == 1                              # under the options desk's floor: it can't buy, hold nothing back
+    _w(held=[{"id": "x"}]); assert _m.cash_reserve(_r, 66) == 1      # holding its one option
+    _w(enabled=False); assert _m.cash_reserve(_r, 66) == 1           # desk off
+    # Dec 21 replay: $26 cash + $24 of VOO must sell VOO for the dip buy, not spend the options cash
+    _w(); _c = copy.deepcopy(cfg); _c["risk"].update(reserveForOptionsUsd=25); _c["risk"]["park"].update(enabled=True, keepCashUsd=26)
+    _P = {**LED, "park": {"symbol": "VOO", "qty": 0.0357, "costUsd": 23.8, "avgPrice": 667.0}}
+    _f = {**F, "accountValue": 66.2, "buyingPower": 26, "symbols": {**F["symbols"], "VOO": {"price": 667, "heldQty": 0.0357}}}
+    _a = _m.plan(copy.deepcopy(_f), _c, _P)["actions"][0]; assert _a["do"] == "sell_park", _a
+    _a = _m.plan({**copy.deepcopy(_f), "buyingPower": 49.8}, _c, {**LED, "park": None})["actions"][0]
+    assert _a["do"] == "buy" and 49.8 - float(_a["dollarAmount"]) >= 25, _a
+    _a = _m.plan({**copy.deepcopy(_f), "buyingPower": 9.46}, _c, _P)["actions"][0]; assert _a["do"] == "none" and "options desk" in _a["reason"], _a
+print("options cash reserve ok")

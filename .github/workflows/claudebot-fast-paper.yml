@@ -1,0 +1,57 @@
+name: ClaudeBot full-speed paper test
+# Board 2026-12-19 ("do whatever makes the most"): trades the Top-pick 'tick' list at 5-minute speed on the repo's
+# Alpaca PAPER account (no real money). One bracket order a session, sold by 15:40 ET. Never touches Robinhood.
+# Two morning triggers: 13:20 UTC is 9:20 ET in summer, 14:20 UTC is 9:20 ET in winter; the wrong one exits at once.
+on:
+  schedule:
+    - cron: '20 13 * * 1-5'
+    - cron: '20 14 * * 1-5'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: claudebot-fast-paper
+  cancel-in-progress: false
+jobs:
+  trade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    outputs:
+      status: ${{ steps.run.outputs.status }}
+      day: ${{ steps.run.outputs.day }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python claudebot/test_fast_paper.py
+      - id: run
+        run: python claudebot/fast_paper.py run
+        env:
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ALPACA_API_SECRET: ${{ secrets.ALPACA_API_SECRET }}
+  close:
+    needs: trade
+    if: ${{ always() && needs.trade.outputs.day != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python claudebot/fast_paper.py close
+        env:
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ALPACA_API_SECRET: ${{ secrets.ALPACA_API_SECRET }}
+          TRADE_STATUS: ${{ needs.trade.outputs.status }}
+          TRADE_DAY: ${{ needs.trade.outputs.day }}
+      - run: python claudebot/radar_build.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/claudebot-fast-paper.json docs/data/claudebot-radar.json
+          git diff --cached --quiet && exit 0
+          git commit -m "ClaudeBot full-speed paper test: ${{ needs.trade.outputs.day }}"
+          for i in 1 2 3 4 5; do git pull --rebase -X theirs origin main && git push origin HEAD:main && exit 0; sleep $((i*5)); done
+          exit 1

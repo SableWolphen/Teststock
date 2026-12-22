@@ -38,8 +38,16 @@ GRID = {
     "gap": [{"gap": g, "stop": s} for g, s in itertools.product((0.5, 1.0, 1.5), (0.5, 1.0))],
     "vwap": [{"k": k} for k in (0.3, 0.5, 0.8)],
     "mom": [{"m": m} for m in (0.3, 0.6, 1.0)],
+    "gaplive": [{"gap": 1.0, "stop": 1.0}],
 }
-NAMES = {"orb": "Opening-range breakout", "gap": "Gap-down buy", "vwap": "VWAP dip", "mom": "Midday momentum"}
+NAMES = {"orb": "Opening-range breakout", "gap": "Gap-down buy", "vwap": "VWAP dip", "mom": "Midday momentum",
+         "gaplive": "Gap-down buy (live timing)"}
+# Gap-down buy as ClaudeBot could really trade it (board 2026-12-11): the hourly executor's first run sees the
+# 9:45 ET price, Robinhood rests stop orders only for whole shares (the account holds fractions), so the stop
+# and the target are checked only at the hourly runs (ET), and the last run sells at 15:45 ET.
+LIVE_ENTRY_HM = (9, 45)
+LIVE_CHECKS_HM = [(10, 45), (11, 15), (12, 15), (13, 15), (14, 15), (15, 15)]
+LIVE_EXIT_HM = (15, 45)
 
 
 # ---------------------------------------------------------------- core (shared with daytrade_paper.py)
@@ -63,6 +71,8 @@ def simulate(strategy, p, bars, prev_close):
     entry_i = stop = target = None
     why = ""
     o0 = bars[0]["o"]
+    if strategy == "gaplive":
+        return _gaplive(p, bars, prev_close, o0)
     if strategy == "orb":
         n = p["mins"] // 5
         hi = max(b["h"] for b in bars[:n]); lo = min(b["l"] for b in bars[:n])
@@ -117,6 +127,38 @@ def simulate(strategy, p, bars, prev_close):
     ret = out_px / px * (1 - COST) / (1 + COST) - 1
     return {"entryT": bars[entry_i]["t"].astimezone(timezone.utc).isoformat().replace("+00:00", "Z"), "entry": round(px, 4),
             "exit": round(out_px, 4), "ret": ret, "reason": reason, "why": why}
+
+
+def _gaplive(p, bars, prev_close, o0):
+    if not prev_close or o0 > prev_close * (1 - p["gap"] / 100):
+        return None
+    m = lambda x: x[0] * 60 + x[1]
+    ei = next((i for i, b in enumerate(bars) if hm(b) >= m(LIVE_ENTRY_HM)), None)
+    if ei is None:
+        return None
+    px, target = bars[ei]["o"], prev_close
+    if target <= px:
+        return None                                   # already back at yesterday's close: nothing left to gain
+    stop = px * (1 - p["stop"] / 100)
+    checks = [m(c) for c in LIVE_CHECKS_HM]
+    out_px, reason, seen = None, "time", set()
+    for b in bars[ei + 1:]:
+        t = hm(b)
+        if t >= m(LIVE_EXIT_HM):
+            out_px = b["o"]; break
+        c = next((c for c in checks if c <= t and c not in seen), None)
+        if c is None:
+            continue
+        seen.add(c)
+        if b["o"] <= stop:
+            out_px, reason = b["o"], "stop"; break      # checked hourly: fills at the run's price, can be below the stop
+        if b["o"] >= target:
+            out_px, reason = b["o"], "target"; break
+    if out_px is None:
+        out_px = bars[-1]["c"]
+    ret = out_px / px * (1 - COST) / (1 + COST) - 1
+    return {"entryT": bars[ei]["t"].astimezone(timezone.utc).isoformat().replace("+00:00", "Z"), "entry": round(px, 4),
+            "exit": round(out_px, 4), "ret": ret, "reason": reason, "why": f"gapped down {100 * (o0 / prev_close - 1):.1f}%"}
 
 
 def summ(t):

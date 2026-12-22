@@ -58,7 +58,11 @@ An explicitly verified empty list may represent no event through checkedThrough.
 
 Cash is max(0, min(settledCash, cashBuyingPower) - pendingBuyCommitments). Pending commitments include remaining notional and fees, even if conservatively reserved twice. Proposals share decreasing cash/risk budgets, reserve a 1% cost buffer, avoid existing/duplicate symbols and use whole units. Long options risk the full standard 100-share premium. Stocks/crypto assume a 3% stop distance for planning; gaps/slippage can exceed it. Planned risk is capped at 1% of equity per trade and 5% aggregate including supplied open risk. Cash use is never forced. Fractional sizing, native stops, entries and sells are not implemented.
 
-The updated $80 rule additionally needs these private fields:
+Pass full scan candidate rows. The planner rechecks the asset and feed, symbol, spread, research-only status, confirmed signal and two-minute quote and bar freshness. A bare WATCH label is insufficient. Include canonical stock symbols, compact option symbols or USD crypto pairs in exposureSymbols. Shares and contracts on the same underlying count as one exposure.
+
+The daily ceiling is the lower of $80, the configured limit and 5% of current equity, rounded down to cents with a one-cent minimum. Supply equityCents to the private state writer on every observation so it can latch smaller limits. Loss-only observations without equity cannot size a plan. The planner reserves the session peak loss and open risk before allocating the remaining risk across the batch. For example, with $100 equity, $4.73 peak loss and $0.20 open risk, at most $0.07 of modeled risk remains. Recovery does not replenish the peak loss allowance. The private result reports remainingRiskCents and remainingCashCents after proposals.
+
+Include these private fields in addition to the account snapshot.
 
 ```json
 {
@@ -76,7 +80,7 @@ The updated $80 rule additionally needs these private fields:
 }
 ```
 
-Loss means gross realized losing-trade amounts including fees PLUS current unrealized losses on losing positions. Gains do not offset losses. At **8,000 cents or more**, new proposals halt. The latch survives recovery and resets only on the next New York calendar date, never UTC midnight. Protective exits must not be suppressed; this runner implements no exits. Periodic observation cannot guarantee losses remain below $80.
+Loss means gross realized losing-trade amounts including fees PLUS current unrealized losses on losing positions. Gains do not offset losses. At or above the effective daily ceiling, new proposals halt. The latch survives recovery and resets only on the next New York calendar date, never UTC midnight. Protective exits must not be suppressed; this runner implements no exits. Periodic observation cannot guarantee losses remain below $80.
 
 `scripts/daily-loss-guard.mjs` provides pure evaluation and `updateDailyLossGuard(absolutePrivateFile, account, 8000, now)`. The latter locks and atomically persists a pre-existing private state file before returning. Missing/corrupt state, a competing lock, stale account/loss data, cumulative realized-loss rewind or same-day state older than six minutes blocks planning. Missing state is never silently initialized. Future broker integration must initialize/reconcile verified daily loss history and prove monitoring continuity. Persist the latch before consuming allowed planning results. The pure planner cannot authenticate broker provenance or persistence. Never commit account, P/L, loss state or fill records to this public repository.
 

@@ -7,13 +7,20 @@ exit code 0 = allow, 1 = deny (reasons printed). It reads the configs and ledger
 enforces HARD ceilings written here, so loosening a config file cannot loosen the governor.
 
 Input JSON:
-  {"desk": "dip"|"optbuy"|"spread"|"crypto", "side": "buy"|"sell", "symbol": "XLK",
+  {"desk": "dip"|"optbuy"|"spread"|"crypto"|"park"|"gap", "side": "buy"|"sell", "symbol": "XLK",
    "usd": 25.0 (buys: dollars to spend; option buys: premium x 100), "quantity": "0.14" (sells),
    "accountNickname": "MCP", "accountValue": 117.2, "buyingPower": 92.1,
    "quoteAgeSec": 12, "now": "2026-11-03T20:14:00Z",
    "gatekeeper": {"pass": true, "live": true}   (option buys: the Profitability Gatekeeper's live verdict)}
 Sells that reduce the bot's own positions are allowed even on stale data (exits come first), but only
 for shares/contracts the bot's ledger says it bought.
+
+Loss limits (board, 2026-12-11, "Loss limits"): no new buys on any desk once the account is down
+LOSS["dailyPct"]% from its value at the first governor check of the day (Chicago date), or for
+LOSS["brakeDays"] days after it falls LOSS["drawdownPct"]% below its highest recorded value. After a
+brake ends the high mark restarts from the current value, so trading always resumes. Sells, stops and
+exits are never blocked. State lives in docs/data/claudebot-risk-state.json; `main` updates it from the
+accountValue of each check before deciding.
 """
 from __future__ import annotations
 
@@ -21,7 +28,7 @@ import json
 import math
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,14 +37,17 @@ CT = ZoneInfo("America/Chicago")
 HARD = {   # never above these, whatever the configs say (changing them needs the board)
     "account": "MCP", "maxQuoteAgeSec": 180, "accountFloorUsd": 50,
     "dip.maxPctOfAccount": 25, "dip.minPositionUsd": 1, "dip.maxPositionUsdAbs": 5000, "dip.maxOpen": 5,
-    "optbuy.maxPremiumUsd": 1000000, "optbuy.maxPctOfAccount": 100, "optbuy.maxOpen": 3, "optbuy.maxTotalPctOfAccount": 100,   # board 2026-11-11: "the cap is what is in the account only" (was $50 / 43% / 65%)   # maxOpen 1 -> 3 by board order 2026-11-11 ("Up to 3 at $25 each")
+    "optbuy.maxPremiumUsd": 1000000, "optbuy.maxPctOfAccount": 40, "optbuy.maxOpen": 3, "optbuy.maxTotalPctOfAccount": 40,   # 2026-12-12 options back on: one option at most 40% of the account (about the board's 2026-11-20 "$25, one at a time" on a ~$65 account); was 15% / 30% (board 2026-12-11 "Loss limits"), 100% / 100% before
     "neverSell": ["KO"],
     "park.symbols": ["VOO", "SPY", "IVV"],   # broad S&P 500 funds only
     "crypto.maxPositionUsd": 15, "crypto.symbols": ["BTC", "ETH"],   # board 2026-12-05: daily trend rule, ETH live
-    "spread.maxOpen": 1, "spread.widthUsd": 1, "spread.maxLossPctOfAccount": 80,   # board 2026-11-19: "set all the winnings up"
+    "gap.maxPctOfAccount": 25, "gap.maxOpen": 1,   # board 2026-12-11: gap-down desk, built OFF
+    "spread.maxOpen": 1, "spread.widthUsd": 1, "spread.maxLossPctOfAccount": 20,   # board 2026-12-11 "Loss limits": was 80% (2026-11-19)
 }
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mktcal  # noqa: E402  shared holiday + early-close calendar
+LOSS = {"dailyPct": 5, "drawdownPct": 15, "brakeDays": 5}   # board 2026-12-11 "Loss limits"
+STATE_FILE = "docs/data/claudebot-risk-state.json"
 HOLIDAYS = mktcal.HOLIDAYS
 
 
@@ -47,6 +57,37 @@ def load(rel, d=None):
             return json.load(f)
     except Exception:  # noqa: BLE001
         return d
+
+
+def update_state(state, av, now):
+    """Return the new loss-limit state after seeing account value `av` at `now` (pure)."""
+    st = dict(state or {})
+    if not (isinstance(av, (int, float)) and math.isfinite(av) and av > 0):
+        return st
+    day = now.astimezone(CT).date().isoformat()
+    if st.get("date") != day:
+        st["date"], st["dayStartValue"] = day, round(av, 2)
+    until = st.get("brakeUntil")
+    if until and day >= until:                                    # brake over: restart the high mark here
+        st["brakeUntil"], st["peakValue"] = None, round(av, 2)
+    st["peakValue"] = round(max(float(st.get("peakValue") or 0), av), 2)
+    if not st.get("brakeUntil") and av <= st["peakValue"] * (1 - LOSS["drawdownPct"] / 100):
+        st["brakeUntil"] = (now.astimezone(CT).date() + timedelta(days=LOSS["brakeDays"])).isoformat()
+        st["brakeReason"] = f"account ${av:.2f} fell {LOSS['drawdownPct']}%+ below its high ${st['peakValue']:.2f} on {day}"
+    st["lastValue"], st["updatedAt"] = round(av, 2), now.astimezone(timezone.utc).isoformat()
+    return st
+
+
+def buy_brake(state, av, now):
+    """Reasons new buys are blocked by the loss limits right now ([] = none)."""
+    st, out = state or {}, []
+    day = now.astimezone(CT).date().isoformat()
+    if st.get("brakeUntil") and day < st["brakeUntil"]:
+        out.append(f"loss brake: no new buys until {st['brakeUntil']} ({st.get('brakeReason', 'big drop from the high')})")
+    start = float(st.get("dayStartValue") or 0)
+    if st.get("date") == day and start > 0 and math.isfinite(av) and av <= start * (1 - LOSS["dailyPct"] / 100):
+        out.append(f"daily loss limit: account ${av:.2f} is {LOSS['dailyPct']}%+ below today's start ${start:.2f}, no new buys until tomorrow")
+    return out
 
 
 def market_open(now):
@@ -84,6 +125,7 @@ def check(o, root_loader=load):
             deny.append("buy amount missing")
         if usd > bp:
             deny.append(f"${usd:.2f} exceeds buying power")
+        deny += buy_brake(L(STATE_FILE, {}) or {}, av, now)
     if desk == "dip":
         cfg = L("claudebot/dip_config.json", {}) or {}; r = cfg.get("risk", {})
         led = L("docs/data/claudebot-dip-ledger.json", {}) or {}
@@ -181,6 +223,31 @@ def check(o, root_loader=load):
                 deny.append("park buy must leave $1 in cash")
         elif not ((led.get("park") or {}).get("symbol") == sym):
             deny.append("the ledger holds no parked shares of that fund")
+    elif desk == "gap":
+        # Board 2026-12-11 ("Build it"): gap-down day-trade desk, OFF until the board approves it live.
+        cfg = L("claudebot/gap_config.json", {}) or {}; r = cfg.get("risk", {})
+        led = L("docs/data/claudebot-gap-ledger.json", {}) or {}
+        pos = led.get("open")
+        if buy:
+            if not cfg.get("enabled"):
+                deny.append("gap desk is disabled")
+            if not (cfg.get("boardApproval") or {}).get("approvalId"):
+                deny.append("no recorded board approval for the live gap desk")
+            if sym not in (cfg.get("symbols") or []):
+                deny.append(f"{sym} is not on the gap desk's list")
+            if pos or HARD["gap.maxOpen"] < 1:
+                deny.append("a gap position is already open (one at a time)")
+            pct = min(float(r.get("positionPctOfAccount", 25)), HARD["gap.maxPctOfAccount"])
+            if usd > av * pct / 100 + 0.01:
+                deny.append(f"${usd:.2f} is above {pct}% of the account")
+            if bp - usd < float(r.get("minBuyingPowerAfterUsd", 1)) - 0.01:
+                deny.append("would leave too little buying power")
+        else:
+            qty = float(o.get("quantity") or 0)
+            if not pos or (pos.get("symbol") or "").upper() != sym:
+                deny.append(f"the gap ledger holds no {sym}: the bot only sells what it bought")
+            elif not math.isfinite(qty) or qty <= 0 or qty > float(pos.get("qty", 0)) * 1.001 + 1e-6:
+                deny.append("sell quantity must be positive and no more than the gap desk bought")
     elif desk == "crypto":
         ccfg = L("claudebot/config.json", {}) or {}
         t = ccfg.get("trend") or {}
@@ -205,7 +272,18 @@ def check(o, root_loader=load):
 def main():
     if len(sys.argv) < 3 or sys.argv[1] != "check":
         print("usage: governor.py check '<json>'"); sys.exit(2)
-    res = check(json.loads(sys.argv[2]))
+    o = json.loads(sys.argv[2])
+    try:   # record today's start value and the high mark before deciding (never blocks a check)
+        now = datetime.fromisoformat((o.get("now") or datetime.now(timezone.utc).isoformat()).replace("Z", "+00:00"))
+        if o.get("accountNickname") == HARD["account"]:
+            path = os.path.join(ROOT, STATE_FILE)
+            new = update_state(load(STATE_FILE, {}) or {}, float(o.get("accountValue") or 0), now)
+            with open(path + ".tmp", "w") as f:
+                json.dump(new, f, indent=1)
+            os.replace(path + ".tmp", path)
+    except Exception as e:  # noqa: BLE001
+        print(f"warning: risk state not updated: {e}", file=sys.stderr)
+    res = check(o)
     print(json.dumps(res))
     sys.exit(0 if res["allow"] else 1)
 

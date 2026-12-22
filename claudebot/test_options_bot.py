@@ -60,4 +60,12 @@ assert act({**F, "legs": legs(4.1, 4.2, 3.7, 3.8), "spreadOnBroker": True}, L2)[
 # float noise: a 0.06 leg spread (1.60 - 1.54 = 0.0600000000005) is allowed, 0.07 is not
 cfg["risk"]["noNewEntryDates"] = BLACKOUT
 assert round(1.60 - 1.54, 4) <= cfg["entry"]["maxLegSpreadUsd"]
+# 2026-12-22: SPY's nearest expiry listed only $5 strikes; the planner asked for the same strikes forever
+cfg["underlyings"] = ["SPY"]
+c5 = {**q("SPY", "z1", 730, 1.0, 1.04, -0.15)}
+a = act({**F, "candidates": [c5]}); assert a[0]["strikes"] == [733, 732, 731], a
+a = act({**F, "candidates": [c5], "strikesFetched": {"SPY|2026-11-18": [733, 732, 731]}}); assert a[0]["do"] == "need_contracts" and a[0]["expiration"] == "2026-11-20", a
+every = {f"SPY|{x}": list(range(600, 800)) for x in EXPS}
+a = act({**F, "candidates": [c5], "strikesFetched": every}); assert a[0]["do"] == "none" and "no $1-wide pair" in a[0]["reason"], a
+a = act({**F, "candidates": [], "strikesFetched": every}); assert a[0]["do"] == "none", a
 print("all options scenarios pass")

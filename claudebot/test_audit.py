@@ -96,3 +96,37 @@ assert crypto_guard(led_fn=lambda d: {**d, "trades": losing, "open": {**pos, "en
 winning = [tr(i, 2.0 if i < 6 else -1.0) for i in range(10)]                    # PF 12/4: keeps trading
 assert crypto_guard(led_fn=lambda d: {**d, "trades": winning + [tr(20, 1.0)], "open": None})[RB] == "pass"
 print("audit tests ok")
+# CEO 2026-12-13: a live edge rule past its auto-rollback point (10+ live trades, PF < 1.0) may not buy again.
+def edge_guard(trades, positions=None, enabled=True):
+    o = with_patch(lambda p, d: ({**d, "trades": trades, "positions": positions or [], "open": None} if p.endswith("claudebot-dip-ledger.json") else
+                                 {**d, "edges": {"double7": {**(d.get("edges") or {}).get("double7", {}), "enabled": enabled}}} if p.endswith("claudebot/dip_config.json") else d))
+    cs = [x for r in o["reports"] for x in r["checks"]]
+    return (next(x for x in cs if x["check"] == "Edge auto-rollback respected")["status"],
+            next((x["status"] for x in cs if x["check"] == "Rolled-back edge switched off"), None))
+def et(i, pnl, rule="double7"): return {"rule": rule, "symbol": "XLF", "pnlUsd": pnl, "usd": 17, "entryPrice": 100.0, "exitPrice": 100 * (1 + pnl / 17), "enteredAt": f"2027-01-{i + 1:02d}T15:00:00Z", "exitedAt": f"2027-01-{i + 1:02d}T19:00:00Z"}
+loss10 = [et(i, -1) for i in range(10)]
+assert edge_guard([et(i, -1) for i in range(9)]) == ("pass", None)                  # 9 trades: no rollback yet
+assert edge_guard(loss10) == ("pass", "warn")                                       # crossed, still on: warn until edge_promote runs
+assert edge_guard(loss10, enabled=False) == ("pass", None)                          # crossed and switched off
+assert edge_guard(loss10 + [et(12, 5)], enabled=False)[0] == "fail"                 # a buy after the rollback
+pos = {"symbol": "XLE", "rule": "double7", "usd": 17, "pctOfAccount": 25, "enteredAt": "2027-01-20T15:00:00Z"}
+assert edge_guard(loss10, [pos], enabled=False)[0] == "fail"                        # an open position bought after it
+assert edge_guard(loss10, [{**pos, "enteredAt": "2027-01-05T15:00:00Z"}], enabled=False)[0] == "pass"   # bought before: leaves by its sell rules
+assert edge_guard([et(i, 1.5 if i % 2 else -1) for i in range(10)] + [et(12, 1)]) == ("pass", None)    # PF 1.5: stays live
+assert edge_guard([et(i, -1, "down3") for i in range(10)] + [et(12, 1)])[0] == "pass"                  # other rule's losses do not count
+print("edge rollback audit ok")
+
+# CEO 2026-12-20: research feeds that go quiet while every run stays green are flagged (warn only)
+from datetime import datetime as _dt, timezone as _tz
+_u = lambda s: _dt.fromisoformat(s).replace(tzinfo=_tz.utc)
+assert au.feed_current("2026-12-18", _u("2026-12-20T15:00"))[0]                 # weekend: Friday is the latest
+assert au.feed_current("2026-12-18", _u("2026-12-21T12:00"))[0]                 # Monday pre-open: still Friday
+assert au.feed_current("2026-12-18", _u("2026-12-21T22:00"))[0]                 # Monday after close: 1 behind, market shut
+assert not au.feed_current("2026-12-17", _u("2026-12-21T15:00"))[0]             # Monday open on Thursday's list
+assert not au.feed_current("2026-12-17", _u("2026-12-22T12:00"))[0]             # 2 sessions behind
+assert not au.feed_current("", _u("2026-12-21T12:00"))[0]
+assert au.feed_current("2026-12-24", _u("2026-12-28T12:00"))[0]                 # over Christmas
+cs = [x for r in au.run()["reports"] for x in r["checks"]]
+assert {"Market-wide lab has the latest session", "Fast-paper top list is current"} <= {x["check"] for x in cs}
+assert all(x["status"] in ("pass", "warn") for x in cs if x["check"] in ("Market-wide lab has the latest session", "Fast-paper top list is current"))
+print("feed freshness audit ok")

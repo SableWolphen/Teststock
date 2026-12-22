@@ -10,7 +10,7 @@ on:
       day: { description: 'YYYY-MM-DD to replay (default today)', required: false }
   push:
     branches: [main]
-    paths: ['claudebot/daytrade_wide.py', '.github/workflows/claudebot-daytrade-wide.yml']
+    paths: ['claudebot/daytrade_wide.py', 'claudebot/radar_build.py', '.github/workflows/claudebot-daytrade-wide.yml']
 permissions:
   contents: write
 concurrency:
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with: { ref: main }
@@ -29,10 +29,11 @@ jobs:
         env:
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_API_SECRET: ${{ secrets.ALPACA_API_SECRET }}
+      - run: python claudebot/radar_build.py    # board 2026-12-19: the Market Radar page's data
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/claudebot-daytrade-wide.json
+          git add docs/data/claudebot-daytrade-wide.json docs/data/claudebot-radar.json
           git diff --cached --quiet && exit 0
           git commit -m "ClaudeBot market-wide paper lab $(date -u +%Y-%m-%dT%H:%MZ)"
           for i in 1 2 3 4 5; do git pull --rebase -X theirs origin main && git push origin HEAD:main && exit 0; sleep $((i*5)); done

@@ -65,16 +65,44 @@ def sma(c, n):
 
 
 OPTIONS_LEDGER = os.path.join(ROOT, "docs", "data", "claudebot-options-ledger.json")
+OPTBUY_LEDGER = os.path.join(ROOT, "docs", "data", "claudebot-optbuy-ledger.json")
+OPTBUY_CONFIG = os.path.join(ROOT, "claudebot", "optbuy_config.json")
 
 
 def options_open():
-    """True when no cash needs holding back for the options desk (a live spread is already
-    open, or the desk is paper-only and never uses real cash)."""
+    """True when no cash needs holding back for an options desk: neither the options-buying desk nor
+    the spread desk is live and flat. (2026-12-22: this only looked at the spread desk, which has been
+    paper since 2026-11-20, so the board's 2026-11-25 "$25 always kept free for the options desk" was
+    never applied and dip buys left the live options-buying desk about $8.)"""
+    if optbuy_waiting():
+        return False
     try:
         o = load(OPTIONS_LEDGER)
         return o.get("mode") != "live" or bool(o.get("open"))
     except Exception:  # noqa: BLE001
         return True    # unknown: don't hold cash back, the broker's buying power is the limit
+
+
+def optbuy_waiting():
+    """True when the live options-buying desk is switched on and holds nothing, so it may need its cash."""
+    try:
+        return bool(load(OPTBUY_CONFIG).get("enabled")) and not positions(load(OPTBUY_LEDGER))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def cash_reserve(r, account_value):
+    """Cash a dip buy must leave behind. Nothing extra is held back while the account is under the
+    options desk's own pause floor, because that desk cannot buy then."""
+    base = r["minBuyingPowerAfterUsd"]
+    if options_open():
+        return base
+    try:
+        if optbuy_waiting() and account_value < float(load(OPTBUY_CONFIG)["risk"]["pauseBelowAccountValueUsd"]):
+            return base
+    except Exception:  # noqa: BLE001
+        pass
+    return max(base, r.get("reserveForOptionsUsd", 0))
 
 
 def positions(led):
@@ -92,6 +120,22 @@ def trading_days_between(a: date, b: date):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import mktcal   # holidays are not trading days (the "day 10" exit counted Thanksgiving)
     return mktcal.trading_days_between(a, b)
+
+
+EDGE_RB_TRADES, EDGE_RB_MIN_PF = 10, 1.0   # same numbers as edge_promote.RB_TRADES and its PF < 1.0 test
+
+
+def edge_rollback_due(led, rule):
+    """CEO 2026-12-13. An edge rule (Double 7s, 3 down days) with 10+ closed live trades and profit factor
+    < 1.0 is switched off by edge_promote.py, but that only runs after the close. Until it does, the planner
+    proposes no new buy under that rule. Same P&L and PF test as edge_promote.run. Only ever blocks a buy;
+    exits of open positions are unaffected. Returns a reason string, or None."""
+    xs = [float(t.get("pnlUsd") or 0) for t in (led.get("trades") or []) if t.get("rule") == rule]
+    if len(xs) < EDGE_RB_TRADES:
+        return None
+    w = sum(x for x in xs if x > 0); lo = -sum(x for x in xs if x <= 0)
+    f = w / lo if lo > 0 else (99.0 if w > 0 else 0.0)
+    return f"{rule} rolled back: {len(xs)} live trades, PF {f:.2f} < {EDGE_RB_MIN_PF}" if f < EDGE_RB_MIN_PF else None
 
 
 def _plan(facts, cfg, led):
@@ -146,9 +190,9 @@ def _plan(facts, cfg, led):
         return none("account below the pause floor")
     bp = float(facts.get("buyingPower", 0))
     size = round(max(r["positionUsd"], float(facts.get("accountValue", 0)) * r.get("positionPctOfAccount", 0) / 100), 2)   # grows with the account
-    reserve = r["minBuyingPowerAfterUsd"] if options_open() else max(r["minBuyingPowerAfterUsd"], r.get("reserveForOptionsUsd", 0))
+    reserve = cash_reserve(r, float(facts.get("accountValue", 0)))
     if bp - size < reserve:
-        return none("not enough free cash" + ("" if options_open() else f" (keeping ${reserve:.0f} free so the options desk can open its spread)"))
+        return none("not enough free cash" + ("" if options_open() else f" (keeping ${reserve:.0f} free for the options desk)"))
     looked, hits = [], []
     skip = set(facts.get("skip") or [])   # news veto for this run (EXECUTOR news check)
     # Recovery guard (CEO 2026-11-08): shares the broker holds that the ledger does not record mean an
@@ -180,6 +224,9 @@ def _plan(facts, cfg, led):
     for rule, er in (cfg.get("edges") or {}).items():
         if not er.get("enabled"):
             continue                                       # switched on only by edge_promote.py once paper-proven
+        rb = edge_rollback_due(led, rule)
+        if rb:
+            looked.append(rb); continue                    # CEO 2026-12-13: no buy between the rollback point and edge_promote's evening run
         for sym in er.get("symbols", []):
             if sym in hit_rule or sym in skip or sym in {p["symbol"] for p in held}:
                 continue
@@ -208,8 +255,14 @@ def _plan(facts, cfg, led):
     # Keep the original $25 minimum and 20% position sizing policy; excess
     # buying power remains cash if too few qualifying symbols are available.
     account_value = float(facts.get("accountValue", 0))
-    approved_cap = min(5000.0, max(float(r["positionUsd"]), account_value * min(float(r.get("positionPctOfAccount", 0)), 25) / 100))
-    size = round(min(size, approved_cap, bp - reserve), 2)
+    pct = min(float(r.get("positionPctOfAccount", 0)), 25)
+    pct_cap = account_value * pct / 100
+    if pct >= 25:
+        pct_cap -= 0.01   # 2026-12-12: a cent under the governor's hard 25% line, so a cent of account drift can't push it over
+    approved_cap = min(5000.0, max(float(r["positionUsd"]), pct_cap))
+    # Round DOWN to the cent: rounding 25% of $67.07 ($16.7675) up to $16.77 put the buy over the governor's
+    # hard 25% ceiling, and the governor denied 7 dip buys on Dec 9 and Dec 11 2026 for that reason alone.
+    size = __import__("math").floor(min(size, approved_cap, bp - reserve) * 100 + 1e-9) / 100
     if not all(__import__("math").isfinite(v) for v in (account_value, bp, size, approved_cap)):
         return none("invalid account values or proposed size")
     if size < float(r["positionUsd"]):
@@ -220,7 +273,28 @@ def _plan(facts, cfg, led):
 
 
 
-def plan(facts, cfg, led):
+def plan(facts, cfg, led, risk_state=None):
+    """Loss limits (board 2026-12-11): while the governor's daily loss limit or loss brake is on, the
+    planner proposes no new dip or park buys (and so never sells the park to fund a buy that would be
+    denied). Exits are unaffected. The live `plan` command passes docs/data/claudebot-risk-state.json;
+    callers that pass no risk_state (paper desks, research) are not braked."""
+    res = _plan_park(facts, cfg, led)
+    a = res["actions"][0]
+    if risk_state is not None and a.get("do") in ("buy", "buy_park", "sell_park"):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import governor
+        st = risk_state
+        try:
+            av = float(facts.get("accountValue") or 0)
+            why = governor.buy_brake(st, av, ts(facts["now"]))
+        except Exception:  # noqa: BLE001
+            why = []
+        if why:
+            return {"actions": [{"do": "none", "reason": "paused by loss limits: " + "; ".join(why)}]}
+    return res
+
+
+def _plan_park(facts, cfg, led):
     """Board 2026-11-20 ("make as much money as possible by holding"): idle cash is parked in a broad
     market fund (risk.park.symbol, VOO) instead of sitting at $0 return. When a dip signal needs the
     money, the park is sold first; whatever is left over after the day's dip buys is parked again.
@@ -241,7 +315,7 @@ def plan(facts, cfg, led):
     core_syms = {k: v for k, v in syms.items() if k != psym}   # the park is not an unrecorded dip holding
     res = _plan({**facts, "symbols": core_syms, "buyingPower": bp + pval}, cfg, led)
     a = res["actions"][0]
-    if a["do"] == "buy" and float(a["dollarAmount"]) > bp - cfg["risk"]["minBuyingPowerAfterUsd"] + 0.005:
+    if a["do"] == "buy" and float(a["dollarAmount"]) > bp - cash_reserve(cfg["risk"], float(facts.get("accountValue", 0))) + 0.005:
         if not P or pval <= 0:
             return _plan(facts, cfg, led)
         q = min(float(P["qty"]), float(syms[psym].get("heldQty") or 0))
@@ -273,7 +347,9 @@ def main(argv=None):
     def log(act, det):
         led.setdefault("runs", []).append({"t": iso(now), "action": act, "detail": det}); led["runs"] = led["runs"][-60:]
     if a.cmd == "plan":
-        print(json.dumps(plan(load(a.facts), cfg, led), indent=1)); return 0
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import governor
+        print(json.dumps(plan(load(a.facts), cfg, led, governor.load(governor.STATE_FILE, {}) or {}), indent=1)); return 0
     ps = positions(led)
     if a.cmd in ("park-open", "park-close"):
         psym = cfg["risk"]["park"]["symbol"]; P = led.get("park")
