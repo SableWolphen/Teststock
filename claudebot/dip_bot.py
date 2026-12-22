@@ -65,16 +65,44 @@ def sma(c, n):
 
 
 OPTIONS_LEDGER = os.path.join(ROOT, "docs", "data", "claudebot-options-ledger.json")
+OPTBUY_LEDGER = os.path.join(ROOT, "docs", "data", "claudebot-optbuy-ledger.json")
+OPTBUY_CONFIG = os.path.join(ROOT, "claudebot", "optbuy_config.json")
 
 
 def options_open():
-    """True when no cash needs holding back for the options desk (a live spread is already
-    open, or the desk is paper-only and never uses real cash)."""
+    """True when no cash needs holding back for an options desk: neither the options-buying desk nor
+    the spread desk is live and flat. (2026-12-22: this only looked at the spread desk, which has been
+    paper since 2026-11-20, so the board's 2026-11-25 "$25 always kept free for the options desk" was
+    never applied and dip buys left the live options-buying desk about $8.)"""
+    if optbuy_waiting():
+        return False
     try:
         o = load(OPTIONS_LEDGER)
         return o.get("mode") != "live" or bool(o.get("open"))
     except Exception:  # noqa: BLE001
         return True    # unknown: don't hold cash back, the broker's buying power is the limit
+
+
+def optbuy_waiting():
+    """True when the live options-buying desk is switched on and holds nothing, so it may need its cash."""
+    try:
+        return bool(load(OPTBUY_CONFIG).get("enabled")) and not positions(load(OPTBUY_LEDGER))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def cash_reserve(r, account_value):
+    """Cash a dip buy must leave behind. Nothing extra is held back while the account is under the
+    options desk's own pause floor, because that desk cannot buy then."""
+    base = r["minBuyingPowerAfterUsd"]
+    if options_open():
+        return base
+    try:
+        if optbuy_waiting() and account_value < float(load(OPTBUY_CONFIG)["risk"]["pauseBelowAccountValueUsd"]):
+            return base
+    except Exception:  # noqa: BLE001
+        pass
+    return max(base, r.get("reserveForOptionsUsd", 0))
 
 
 def positions(led):
@@ -162,9 +190,9 @@ def _plan(facts, cfg, led):
         return none("account below the pause floor")
     bp = float(facts.get("buyingPower", 0))
     size = round(max(r["positionUsd"], float(facts.get("accountValue", 0)) * r.get("positionPctOfAccount", 0) / 100), 2)   # grows with the account
-    reserve = r["minBuyingPowerAfterUsd"] if options_open() else max(r["minBuyingPowerAfterUsd"], r.get("reserveForOptionsUsd", 0))
+    reserve = cash_reserve(r, float(facts.get("accountValue", 0)))
     if bp - size < reserve:
-        return none("not enough free cash" + ("" if options_open() else f" (keeping ${reserve:.0f} free so the options desk can open its spread)"))
+        return none("not enough free cash" + ("" if options_open() else f" (keeping ${reserve:.0f} free for the options desk)"))
     looked, hits = [], []
     skip = set(facts.get("skip") or [])   # news veto for this run (EXECUTOR news check)
     # Recovery guard (CEO 2026-11-08): shares the broker holds that the ledger does not record mean an
@@ -287,7 +315,7 @@ def _plan_park(facts, cfg, led):
     core_syms = {k: v for k, v in syms.items() if k != psym}   # the park is not an unrecorded dip holding
     res = _plan({**facts, "symbols": core_syms, "buyingPower": bp + pval}, cfg, led)
     a = res["actions"][0]
-    if a["do"] == "buy" and float(a["dollarAmount"]) > bp - cfg["risk"]["minBuyingPowerAfterUsd"] + 0.005:
+    if a["do"] == "buy" and float(a["dollarAmount"]) > bp - cash_reserve(cfg["risk"], float(facts.get("accountValue", 0))) + 0.005:
         if not P or pval <= 0:
             return _plan(facts, cfg, led)
         q = min(float(P["qty"]), float(syms[psym].get("heldQty") or 0))

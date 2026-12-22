@@ -1,0 +1,27 @@
+{
+ "mode": "paper",
+ "note": "Board 2026-12-22: 'do leaps, CSP and spreads'. Paper only. Common starting rules, not backtested. Funds only, so there are no earnings dates to dodge. Put credit spreads keep their own desk (options_config.json, spread_paper_gh.py).",
+ "entryWindowCT": ["10:00", "14:00"],
+ "feePerContract": 0.05,
+ "readiness": {"minTrades": 20, "minProfitFactor": 1.3},
+ "strategies": {
+  "leaps": {
+   "name": "LEAPS calls (12 to 26 months, delta near 0.75)",
+   "symbols": ["SPY", "QQQ", "IWM", "XLF", "XLK", "EEM"],
+   "minDte": 365, "maxDte": 800, "targetDte": 540,
+   "minDelta": 0.65, "maxDelta": 0.85, "targetDelta": 0.75,
+   "strikeRangePct": [65, 100],
+   "maxSpreadUsd": 0.1, "maxSpreadPctOfMid": 6,
+   "takeProfitPct": 50, "stopPct": 35, "exitAtDte": 180
+  },
+  "csp": {
+   "name": "Cash-secured puts (25 to 45 days, delta up to 0.25)",
+   "symbols": ["XLF", "EEM", "KRE", "FXI", "EWZ", "SLV", "XLE", "IWM"],
+   "minDte": 25, "maxDte": 45, "targetDte": 35,
+   "maxDelta": 0.25, "minCreditPctOfStrike": 0.4,
+   "strikeRangePct": [75, 100],
+   "maxSpreadUsd": 0.05, "maxSpreadPctOfMid": 12,
+   "takeProfitPctOfCredit": 50, "stopAtMultipleOfCredit": 3, "exitAtDte": 7
+  }
+ }
+}

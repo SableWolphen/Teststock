@@ -120,3 +120,25 @@ _a = _eact([_t(-1, "down3")] * 12); assert _a["do"] == "buy", _a                
 _a = _eact([_t(0)] * 10); assert _a["do"] == "none", _a                                                     # 10 flat trades: PF 0, rolled back
 assert db.edge_rollback_due({"trades": [_t(-1)] * 10}, "double7") and not db.edge_rollback_due({}, "double7")
 print("edge rollback guard ok")
+
+# 2026-12-22: the $25 options reserve follows the live options-buying desk, not only the (paper) spread desk
+with tempfile.TemporaryDirectory() as _d:
+    _m = importlib.util.module_from_spec(spec); spec.loader.exec_module(_m)
+    _m.OPTIONS_LEDGER, _m.OPTBUY_LEDGER, _m.OPTBUY_CONFIG = (_d + x for x in ("/s.json", "/l.json", "/c.json"))
+    def _w(enabled=True, held=()):
+        _j.dump({"mode": "paper", "open": None}, open(_m.OPTIONS_LEDGER, "w")); _j.dump({"positions": list(held)}, open(_m.OPTBUY_LEDGER, "w"))
+        _j.dump({"enabled": enabled, "risk": {"pauseBelowAccountValueUsd": 60}}, open(_m.OPTBUY_CONFIG, "w"))
+    _r = {"minBuyingPowerAfterUsd": 1, "reserveForOptionsUsd": 25}
+    _w(); assert _m.cash_reserve(_r, 66) == 25                       # on and flat: keep $25
+    assert _m.cash_reserve(_r, 58) == 1                              # under the options desk's floor: it can't buy, hold nothing back
+    _w(held=[{"id": "x"}]); assert _m.cash_reserve(_r, 66) == 1      # holding its one option
+    _w(enabled=False); assert _m.cash_reserve(_r, 66) == 1           # desk off
+    # Dec 21 replay: $26 cash + $24 of VOO must sell VOO for the dip buy, not spend the options cash
+    _w(); _c = copy.deepcopy(cfg); _c["risk"].update(reserveForOptionsUsd=25); _c["risk"]["park"].update(enabled=True, keepCashUsd=26)
+    _P = {**LED, "park": {"symbol": "VOO", "qty": 0.0357, "costUsd": 23.8, "avgPrice": 667.0}}
+    _f = {**F, "accountValue": 66.2, "buyingPower": 26, "symbols": {**F["symbols"], "VOO": {"price": 667, "heldQty": 0.0357}}}
+    _a = _m.plan(copy.deepcopy(_f), _c, _P)["actions"][0]; assert _a["do"] == "sell_park", _a
+    _a = _m.plan({**copy.deepcopy(_f), "buyingPower": 49.8}, _c, {**LED, "park": None})["actions"][0]
+    assert _a["do"] == "buy" and 49.8 - float(_a["dollarAmount"]) >= 25, _a
+    _a = _m.plan({**copy.deepcopy(_f), "buyingPower": 9.46}, _c, _P)["actions"][0]; assert _a["do"] == "none" and "options desk" in _a["reason"], _a
+print("options cash reserve ok")
