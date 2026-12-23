@@ -1,12 +1,12 @@
 {
   "schemaVersion": 11,
-  "generatedAt": "2026-12-23T20:30:54.059Z",
-  "asOf": "2026-12-23T20:30:47.571Z",
+  "generatedAt": "2026-12-23T20:45:25.002Z",
+  "asOf": "2026-12-23T20:45:17.809Z",
   "budget": 200,
   "market": "OPEN",
   "session": {
     "isOpen": true,
-    "timestamp": "2026-12-23T15:30:47.159526872-05:00",
+    "timestamp": "2026-12-23T15:45:17.517730472-05:00",
     "nextOpen": "2026-12-24T09:30:00-05:00",
     "nextClose": "2026-12-23T16:00:00-05:00",
     "label": "OPEN"
@@ -135,9 +135,81 @@
     "optionsLocked": false,
     "reason": "Scanner/model trade-history is diagnostic only. It must never pause or size live Robinhood trading. Live outcome brakes are computed only from confirmed Robinhood fills/history at runtime."
   },
-  "action": "WAIT",
+  "action": "WATCH",
   "confidence": "CASH",
-  "ranked": [],
+  "ranked": [
+    {
+      "rank": 1,
+      "symbol": "BB",
+      "sector": "Other",
+      "price": 13.18,
+      "score": 96,
+      "entry": 13.59,
+      "stop": 10.99,
+      "target1": 17.49,
+      "target2": 20.35,
+      "allocation": 200,
+      "shares": 14.7167,
+      "estimatedCost": 200,
+      "maxLossAtStop": 38.26,
+      "riskWeight": 100,
+      "fundamentals": {
+        "source": "SEC EDGAR",
+        "filedThrough": "2026-04-09",
+        "coverage": 5,
+        "score": 79,
+        "revenueGrowth": 2.7,
+        "quarterlyRevenueGrowth": 26.3,
+        "netMargin": 9.7,
+        "operatingCashFlowPositive": true,
+        "operatingCashFlowYield": 0.6,
+        "liabilityRatio": 40.1,
+        "shareDilution": -1.5,
+        "pe": 103.1,
+        "priceToSales": 12.5,
+        "estimatedNextReport": "2027-03-19",
+        "label": "STRONG"
+      },
+      "validation": {
+        "samples": 19,
+        "winRate": 68,
+        "avgMove": 15.1
+      },
+      "corporateActions": {
+        "source": "Alpaca corporate actions",
+        "risk": "NONE",
+        "events": []
+      },
+      "holdingStyle": "Position trade: several weeks to several months",
+      "reviewCadence": "Weekly",
+      "rewardRiskTarget1": 1.5,
+      "rewardRiskTarget2": 2.6,
+      "rewardRisk": 2.6,
+      "rewardRiskQualificationTarget": "TARGET2",
+      "expectancy": {
+        "expectedR": 1.45,
+        "conservativeExpectedR": 1.21,
+        "costAdjustedConservativeExpectedR": 1.19,
+        "assumedRoundTripFrictionPct": 0.3,
+        "frictionR": 0.016
+      },
+      "adaptivePerformance": {
+        "samples": 0,
+        "wins": 0,
+        "losses": 0,
+        "winRate": null,
+        "sizeMultiplier": 1,
+        "qualityAdjustment": 0,
+        "label": "UNPROVEN",
+        "source": "MODEL_RESEARCH_ONLY",
+        "modelReportedSizeMultiplier": 1,
+        "canIncreaseLiveSize": false,
+        "note": "Scanner/model history may rank or reduce risk, but may never increase live size. Only confirmed Robinhood real-fill evidence can participate in future risk scaling."
+      },
+      "growthQuality": 100,
+      "portfolioOpportunityScore": 121.7
+    }
+  ],
   "allocations": [],
   "keepCashDollars": 200,
   "estimatedPortfolioStopLoss": 0,
@@ -145,32 +217,32 @@
     "passed": false,
     "label": "NO OPTION",
     "maxOptionRiskDollars": 16,
-    "dte": null,
+    "dte": 23,
     "checks": {
-      "exists": false,
+      "exists": true,
       "tradeCandidate": false,
       "bullish": false,
-      "quality": false,
-      "learning": false,
+      "quality": true,
+      "learning": true,
       "historical": false,
-      "expectancy": false,
+      "expectancy": true,
       "rewardRisk": false,
       "market": false,
-      "sector": false,
+      "sector": true,
       "intraday": false,
       "adaptive": true,
       "definedRisk": false,
-      "dte": true,
+      "dte": false,
       "liveOutcomeGuard": "RUNTIME_REAL_FILLS_ONLY"
     },
     "contract": null,
     "probabilityFirstResearchChecks": {
-      "underlyingGrowthQuality": false,
-      "samples": false,
-      "winRate": false,
-      "expectancy": false,
-      "costAdjustedExpectancy": false,
-      "rewardRisk": false
+      "underlyingGrowthQuality": true,
+      "samples": true,
+      "winRate": true,
+      "expectancy": true,
+      "costAdjustedExpectancy": true,
+      "rewardRisk": true
     },
     "liveEvidenceGate": {
       "required": true,
@@ -204,9 +276,30 @@
       "TRENDING_DOWN",
       "UNKNOWN"
     ],
-    "eventBySymbol": {},
+    "eventBySymbol": {
+      "BB": {
+        "stockBlocked": false,
+        "optionBlocked": false,
+        "daysToEstimatedReport": 86,
+        "corporateActionRisk": "NONE",
+        "reasons": []
+      }
+    },
     "blockedSymbols": [],
-    "rejectedCandidates": [],
+    "rejectedCandidates": [
+      {
+        "symbol": "BB",
+        "entry": 13.59,
+        "stop": 10.99,
+        "target1": 17.49,
+        "target2": 20.35,
+        "rewardRisk": 2.6,
+        "growthQuality": 100,
+        "reasons": [
+          "Did not clear one or more stock eligibility/position-sizing gates"
+        ]
+      }
+    ],
     "automaticLooseningAllowed": false,
     "note": "The overall validation status is diagnostic and must not freeze unrelated stock regimes. Block or reduce only the CURRENT runtime regime according to runtimePolicy. MIXED is disabled. CALM remains blocked when its own holdouts fail. Sparse regimes stay reduced. TRENDING_UP stays eligible when its own policy allows it."
   },
