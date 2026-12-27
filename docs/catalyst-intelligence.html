@@ -8,6 +8,8 @@
 <h1>Catalyst intelligence</h1><span class="tag">Paper research only · No orders</span>
 <p id="status" role="status">Loading the latest research report…</p>
 <div class="cards" id="metrics"></div>
+<h2>Government contracts</h2>
+<div class="panel" id="contracts">Waiting for the first scan…</div>
 <h2>Data sources</h2><div class="panel sources" id="sources">Waiting for data</div>
 <h2>Recent events</h2><div class="panel list" id="events">Waiting for data</div>
 <h2>Paper decisions</h2><div class="panel list" id="decisions">Waiting for data</div>
@@ -30,6 +32,30 @@ async function readReport(url){
     !Array.isArray(d.events)||!Array.isArray(d.decisions))throw Error('Invalid research report');
  return d;
 }
+function contracts(d){
+ const panel=$('contracts'),feed=d.contracts,score=d.contractSummary;
+ panel.replaceChildren();
+ if(!feed||!Array.isArray(feed.rows)){panel.append(el('span','No contract report available yet.'));return}
+ const seen=new Date(feed.at);
+ panel.append(el('div','Last checked '+seen.toLocaleString()+(Date.now()-feed.at>30*60000?' · Older scan':''),'muted'));
+ const badges=el('div','','sources');
+ for(const [name,status] of Object.entries(feed.status))badges.append(el('span',name+' · '+status));
+ panel.append(badges);
+ if(score)panel.append(el('p','Contracts including news · '+score.open+' open · '+score.closed+' closed · '+score.unknown+' unknown · Paper P&L '+(score.closed?money(score.netUsd):'—')));
+ panel.append(el('div','Sample of public records. Defense obligations can lag 90 days. Values may span years. Percentages compare the amount with annual issuer revenue.','muted'));
+ const compact=new Intl.NumberFormat('en-US',{notation:'compact',style:'currency',currency:'USD',maximumFractionDigits:2});
+ const more=el('details','');more.append(el('summary','More records ('+Math.max(0,feed.rows.length-3)+')'));
+ feed.rows.forEach((r,i)=>{
+  const row=el('div','','row'),url=safeLink(r.url);
+  const a=el(url?'a':'span',(r.symbol?r.symbol+' · ':'')+r.recipient,'headline');
+  if(url){a.href=url;a.rel='noopener noreferrer';a.target='_blank'}
+  row.append(a,el('div',[r.kind,r.usd?compact.format(r.usd):null,r.pct!=null?(r.pct<0.01?'<0.01':fmt(r.pct))+'% of FY ending '+r.revenue.end:r.symbol?'Revenue comparison unavailable':null].filter(Boolean).join(' · ')),
+  el('div',[r.source,r.date,r.agency,r.ref].filter(Boolean).join(' · '),'muted'));
+  (i<3?panel:more).append(row);
+ });
+ if(feed.rows.length>3)panel.append(more);
+ if(!feed.rows.length)panel.append(el('p','No records to display. Check source availability above.'));
+}
 async function load(){
  const button=$('refresh');button.disabled=true;
  try{
@@ -41,13 +67,14 @@ async function load(){
   for(const [label,value] of [['Classified events',d.coverage.classified],['Paper trades closed',d.summary.closed],['Paper net P&L',d.summary.closed?money(d.summary.netUsd):'—'],['Profit factor',fmt(d.summary.profitFactor)],['Unknown exits',d.summary.unknown],['Sessions',d.summary.distinctSessions]]){
    const card=el('div','','card');card.append(el('span',label,'muted'),el('strong',String(value)));$('metrics').append(card);
   }
+  contracts(d);
   $('sources').replaceChildren(...Object.entries(d.sources).map(([k,v])=>el('span',k+': '+v)));
   $('events').replaceChildren();
   for(const e of d.events){const row=el('div','','row'),link=safeLink(e.url);let title=el(link?'a':'span',e.headline,'headline');if(link){title.href=link;title.target='_blank';title.rel='noopener noreferrer'}row.append(title,el('div',e.category.replaceAll('_',' ')+' · '+(e.symbols.join(', ')||'Filing')+' · '+e.source+' · '+new Date(e.createdAt).toLocaleString(),'muted'));$('events').append(row);}
   if(!d.events.length)$('events').append(el('p','No classified events in the latest window.'));
   $('decisions').replaceChildren(...d.decisions.map(e=>el('div',e.symbol+' · '+e.reason.replaceAll('_',' '),'row')));
   if(!d.decisions.length)$('decisions').append(el('p','No paper candidates in this scan.'));
- }catch{$('status').textContent='Research report is unavailable. No live action is authorized.';$('status').className='err';for(const id of ['metrics','sources','events','decisions'])$(id).replaceChildren();}
+ }catch{$('status').textContent='Research report is unavailable. No live action is authorized.';$('status').className='err';for(const id of ['metrics','contracts','sources','events','decisions'])$(id).replaceChildren();}
  finally{button.disabled=false}
 }
 $('refresh').addEventListener('click',load);load();
