@@ -7,7 +7,7 @@
 <meta name="description" content="Teststock HQ: read-only trade status, research, and risk snapshots. Check the broker for actual orders and fills.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="hq.css?v=20261226-compact">
+<link rel="stylesheet" href="hq.css?v=20261226-studio">
 <style>
 #idle-comparison input{display:block;width:100%;box-sizing:border-box;background:var(--panel2);color:var(--text);padding:10px;border:1px solid var(--line2);border-radius:8px;margin-top:5px;font-size:16px}
 #idle-comparison label{font-size:13px}
@@ -52,34 +52,36 @@
 
     <nav class="hq-tabs" role="tablist" aria-label="HQ sections">
       <button type="button" role="tab" id="tab-office" aria-controls="panel-office" aria-selected="true">Office</button>
-      <button type="button" role="tab" id="tab-report" aria-controls="panel-report" aria-selected="false" tabindex="-1">Room</button>
+      <button type="button" role="tab" id="tab-report" aria-controls="panel-report" aria-selected="false" tabindex="-1">Report</button>
       <button type="button" role="tab" id="tab-results" aria-controls="panel-results" aria-selected="false" tabindex="-1">Results</button>
       <button type="button" role="tab" id="tab-team" aria-controls="panel-team" aria-selected="false" tabindex="-1">Team</button>
-      <button type="button" role="tab" id="tab-log" aria-controls="panel-log" aria-selected="false" tabindex="-1">Log</button>
+      <button type="button" role="tab" id="tab-log" aria-controls="panel-log" aria-selected="false" tabindex="-1">Journal</button>
     </nav>
     <section class="office-home" id="panel-office" role="tabpanel" aria-labelledby="tab-office">
       <div class="home-summary" aria-label="Profit and loss overview">
-        <button type="button" id="home-private-link" class="home-metric"><span>Account P&amp;L · private</span><strong id="home-private-value">Not set</strong><small id="home-private-note">Add realized total</small></button>
-        <button type="button" id="home-paper-link" class="home-metric"><span>Forward paper P&amp;L</span><strong id="home-paper-value">Loading…</strong><small>Practice money only</small></button>
+        <button type="button" id="home-private-link" class="home-metric"><span>Realized P&amp;L · manual</span><strong id="home-private-value">Not set</strong><small id="home-private-note">Add realized total</small></button>
+        <button type="button" id="home-paper-link" class="home-metric"><span>Paper P&amp;L · ETFs</span><strong id="home-paper-value">Loading…</strong><small>Practice money only</small></button>
       </div>
-      <div class="office-head"><h2 id="office-heading">Office floor</h2><a class="quick-link" href="catalyst-intelligence.html">⚡ Catalysts <span aria-hidden="true">↗</span></a></div>
+      <div class="desk-state"><div><strong id="research-mode">Research only</strong><span id="desk-fresh">Checking updates…</span></div><button type="button" id="desk-refresh" aria-label="Refresh research reports">Refresh</button></div>
+      <div class="office-head"><h2 id="office-heading">Office simulation</h2><a class="quick-link" href="catalyst-intelligence.html">⚡ Catalysts <span aria-hidden="true">↗</span></a></div>
       <div class="stagewrap">
         <div class="stage" id="stage">
           <svg id="svg" role="img" aria-label="Isometric Teststock office with animated agents"></svg>
           <div class="tools" role="group" aria-label="Office view controls">
             <button id="zin" title="Zoom in" aria-label="Zoom in">＋</button><button id="zout" title="Zoom out" aria-label="Zoom out">－</button>
             <button id="zre" title="Whole office" aria-label="Fit whole office">⌖</button><button id="zfs" title="Full screen" aria-label="Full screen">⛶</button>
-            <button id="zbubbles" title="Toggle speech bubbles" aria-label="Show speech bubbles" aria-pressed="false">☏</button>
+            <button id="zbubbles" title="Toggle speech bubbles" aria-label="Show speech bubbles" aria-pressed="false">💬</button>
             <button id="zpause" title="Pause animation" aria-label="Pause animation" aria-pressed="false">❚❚</button>
           </div>
           <div class="hint" id="hint">Animated simulation · not broker activity</div>
         </div>
-        <div class="room-head"><h3>Rooms</h3><button type="button" id="room-details">Room report →</button></div>
-        <div class="rooms" id="roomcards" aria-label="Office rooms"></div>
+        <div class="directory"><div class="room-head"><h3>Rooms</h3><select id="jump-room" aria-label="Choose office room"><option value="office">Whole office</option></select><button type="button" id="room-details">Room report →</button></div>
+        <div class="rooms" id="roomcards" aria-label="Office rooms"></div></div>
       </div>
     </section>
 
     <div id="panel-results" role="tabpanel" aria-labelledby="tab-results" hidden>
+    <section class="private-pnl"><h2>Research coverage</h2><p id="scan-health">Checking option scan…</p><p id="quote-health">Checking quote evidence…</p><p id="catalyst-health">Checking headlines…</p><a href="catalyst-intelligence.html">View catalyst report ↗</a></section>
     <section class="private-pnl" aria-labelledby="private-pnl-heading">
       <h2 id="private-pnl-heading">Your account P&amp;L</h2>
       <p>Enter the all-time realized P&amp;L from your broker. Public Teststock cannot access your private brokerage account. This optional manual snapshot stays in this browser; do not use on a shared device.</p>
@@ -151,7 +153,7 @@
   </main>
 </div>
 <script type="module" src="paper-evidence.mjs?v=2"></script>
-<script type="module" src="hq.js?v=20261226-compact"></script>
+<script type="module" src="hq.js?v=20261226-studio"></script>
 <script type="module" src="idle-cash.mjs"></script>
 </body>
 </html>
