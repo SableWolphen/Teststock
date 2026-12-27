@@ -1,3 +1,4 @@
+import {awardEvents,collect,publicReader} from './contract-sources.mjs';
 import {createHash} from 'node:crypto';
 import {readFile, writeFile, rename, mkdir} from 'node:fs/promises';
 import {dirname, resolve} from 'node:path';
@@ -110,7 +111,7 @@ export function updateLedger(previous,events,snapshots,bars,now,clock,canEnter){
  return {trades,decisions,summary:summarize(trades)};
 }
 const endpoint=(host,path,params={})=>host+path+'?'+new URLSearchParams(params);
-export async function runScan({get,previous=[],now=()=>Date.now(),secEnabled=false}){
+export async function runScan({get,previous=[],now=()=>Date.now(),secEnabled=false,contracts=null}){
  const started=now(),sourceStatus={},raw=[];let clock=null,events=[],snapshots={},bars={};
  const bounded=async(key,url,kind='json')=>{try{const result=await get(url,kind);sourceStatus[key]='OK';return result}catch{sourceStatus[key]='UNAVAILABLE';return null}};
  const secPromise=secEnabled?bounded('sec','https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&owner=exclude&count=100&output=atom','text'):Promise.resolve(null);
@@ -128,7 +129,7 @@ export async function runScan({get,previous=[],now=()=>Date.now(),secEnabled=fal
  if(!clock)sourceStatus.clock='INVALID_OR_STALE';
  const secRows=sec?parseSecAtom(sec,observed):[];
  if(sec&&typeof sec==='string'&&!/<feed\b/i.test(sec))sourceStatus.sec='INVALID_PAYLOAD';
- events=normalizeNews(raw,observed);
+ events=[...awardEvents(contracts,observed),...normalizeNews(raw,observed)];
  const paperEvents=events.filter(e=>e.eligibleForPaper);
  const symbols=[...new Set([...previous.filter(t=>t.status==='OPEN').map(t=>t.symbol),...paperEvents.map(e=>e.symbols[0])])].filter(symbolOK).slice(0,POLICY.maxSymbols);
  if(clock?.is_open&&symbols.length){
@@ -143,6 +144,7 @@ export async function runScan({get,previous=[],now=()=>Date.now(),secEnabled=fal
  if(clock&&!fresh(clock.timestamp,finished,2*MIN)){clock=null;sourceStatus.clock='INVALID_OR_STALE';}
  const updated=updateLedger(previous,events,snapshots,bars,finished,clock,sourceStatus.news==='OK'&&sourceStatus.clock==='OK'&&sourceStatus.snapshots==='OK'&&sourceStatus.bars==='OK');
  return {schemaVersion:1,policyVersion:POLICY_ID,generatedAt:iso(finished),elapsedMs:finished-started,mode:'FORWARD_PAPER_ONLY',liveOrdersEnabled:false,action:'NO_ACTION',
+  contracts,contractSummary:summarize(updated.trades.filter(t=>['DEFENSE_ANNOUNCEMENT','CONTRACT_REPORTED'].includes(t.category))),
   sources:sourceStatus,coverage:{articles:raw.length,classified:events.length,primaryFilings:secRows.length,symbolsRequested:symbols.length},
   events:[...events,...secRows].slice(0,100),decisions:updated.decisions,trades:updated.trades,summary:updated.summary,
   limitations:['Reported headlines are not verified primary announcements. SEC 8-K filings are informational only.','IEX quotes and bars are limited coverage; modeled fills are hypothetical.','GitHub schedule can delay or drop runs; missed exits are unknown.','No broker transport, options trade, admission or execution-dispatch integration.']};
@@ -161,8 +163,9 @@ async function main(){
    if(!r.ok)throw Error('request failed');
    return kind==='text'?r.text():r.json();
  }
- let previous=[];try{const old=JSON.parse(await readFile(OUTPUT,'utf8'));if(old.schemaVersion!==1||old.policyVersion!==POLICY_ID||!Array.isArray(old.trades)||old.trades.length>POLICY.maxLedger||old.trades.some(t=>!symbolOK(t.symbol)||!['OPEN','CLOSED','UNKNOWN'].includes(t.status)))throw Error('invalid existing ledger');previous=old.trades}catch(e){if(e.code!=='ENOENT')throw e;}
- const report=await runScan({get,previous,secEnabled:Boolean(secUA)});
+ let prior,previous=[];try{const old=JSON.parse(await readFile(OUTPUT,'utf8'));if(old.schemaVersion!==1||old.policyVersion!==POLICY_ID||!Array.isArray(old.trades)||old.trades.length>POLICY.maxLedger||old.trades.some(t=>!symbolOK(t.symbol)||!['OPEN','CLOSED','UNKNOWN'].includes(t.status)))throw Error('invalid existing ledger');prior=old.contracts;previous=old.trades}catch(e){if(e.code!=='ENOENT')throw e;}
+ const contracts=await collect(Date.now(),prior,publicReader(secUA),process.env.SAM_API_KEY,secUA);
+ const report=await runScan({get,previous,contracts,secEnabled:Boolean(secUA)});
  await mkdir(dirname(OUTPUT),{recursive:true});await writeFile(OUTPUT+'.tmp',JSON.stringify(report,null,2)+'\n');await rename(OUTPUT+'.tmp',OUTPUT);
  console.log(JSON.stringify({mode:report.mode,elapsedMs:report.elapsedMs,sources:report.sources,coverage:report.coverage,summary:report.summary}));
 }

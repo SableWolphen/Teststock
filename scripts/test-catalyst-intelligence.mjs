@@ -94,3 +94,33 @@ test('dashboard loads repository report, then fallback, and rejects unsafe or ma
   if(count===2)assert.equal(urls[1],'data/catalyst-intelligence.json');
  }
 });
+
+import {collect,issuer,annual,spending,sam,bulletin,awardEvents} from './contract-sources.mjs';
+const release='https://www.war.gov/News/Contracts/Contract/Article/123/contracts-for-december/';
+const stamp=iso(NOW-4*MIN);
+const paragraph='<p>Lockheed Martin Corporation, Fort Worth, Texas, was awarded a $50,000,000 contract.</p>';
+const sample={facts:{'us-gaap':{Revenues:{units:{USD:[{form:'10-K',fp:'FY',start:'2025-01-01',end:'2025-12-31',filed:'2026-02-01',val:50000000000}]}}}},cik:936468};
+test('Exact names, filings, historical obligations and ambiguous recipients',()=>{
+ assert.equal(issuer('LEIDOS, INC.')[0],'LDOS');assert.equal(issuer('Leidos Inc partners'),null);
+ assert.equal(annual(sample,NOW).usd,5e10);assert.equal(annual(sample,NOW-365*86400000),null);
+ const [r]=spending({results:[{'Recipient Name':'Leidos, Inc.','Transaction Amount':'123.00',generated_internal_id:'CONT_AWD_ABC'}]});
+ assert.equal(r.usd,123);assert.equal(awardEvents({rows:[{...r,symbol:'LDOS',pct:1,date:stamp}]},NOW).length,0);
+ assert.equal(sam({opportunitiesData:[{noticeId:'a'.repeat(32),award:{amount:'123',awardee:{name:'Leidos Inc'}}}]} )[0].usd,123);
+ assert.ok(bulletin(paragraph.replace('contract','multiple award contract'),release,stamp)[0].ambiguous);
+});
+test('Collector failure isolation, real disclosure time, revenue comparison, breakout and paper-only tracking',async()=>{
+ const read=async url=>{
+  if(url.includes('RSS.ashx'))return '<rss><item><link>'+release+'</link><pubDate>'+stamp+'</pubDate></item></rss>';
+  if(url===release)return paragraph;
+  if(url.includes('companyfacts'))return sample;
+  throw Error('unavailable');
+ };
+ const contracts=await collect(NOW,null,read,null,'test');
+ assert.equal(contracts.status['SAM.gov'],'Key missing');assert.equal(contracts.status.USAspending,'Unavailable');
+ assert.equal(contracts.rows[0].pct,0.1);assert.equal(awardEvents(contracts,NOW+31*MIN).length,0);
+ assert.equal(await collect(NOW+MIN,contracts,read,null,'test'),contracts);
+ const get=async url=>url.includes('/clock')?clock:url.includes('/news')?{news:[]}:url.includes('/snapshots')?{LMT:snap}:{bars:{LMT:bars}};
+ const r=await runScan({get,contracts,now:()=>NOW});
+ assert.equal(r.action,'NO_ACTION');assert.equal(r.contractSummary.open,1);assert.equal(r.trades[0].symbol,'LMT');
+ assert.equal(confirm(r.events[0],bars.map(b=>({...b,v:100})),quote(snap.latestQuote,NOW),NOW,NOW+3600000),'NO_CONFIRMED_BREAKOUT');
+});
