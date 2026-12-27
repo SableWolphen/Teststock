@@ -6,7 +6,7 @@ import { projectPlan, DEFAULT_PLAN } from './freedom-model.mjs';
 const RAW = 'https://raw.githubusercontent.com/SableWolphen/teststock/main/';
 async function getJSON(path) {
   for (const base of [RAW, '']) {
-    try { const r = await fetch(base + (base ? path : path.replace(/^docs\//, '')) + '?t=' + Date.now(), { cache: 'no-store', credentials: 'omit' }); if (r.ok) return await r.json(); } catch (e) {}
+    try { const r = await fetch(base + (base ? path : path.replace(/^docs\//, '')) + '?t=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8500) }); if (r.ok) return await r.json(); } catch (e) {}
   }
   return null;
 }
@@ -107,7 +107,7 @@ const tickP = iso(.04, 13.2, 84); const tickT = el('text', { x: 0, y: 0, fill: '
 // depth-sorted objects
 const objs = [];
 function obj(depth) { const g = el('g', {}); objs.push({ g, depth }); return g; }
-function sortObjs() { objs.sort((a, b) => a.depth - b.depth); for (const o of objs) L.objs.appendChild(o.g); }
+function sortObjs() { objs.sort((a, b) => a.depth - b.depth); let ref=L.objs.firstChild; for (const o of objs) { if(o.g===ref) ref=ref.nextSibling; else L.objs.insertBefore(o.g,ref); } }
 function box(g, x, y, w, d, h, col, z0 = 0) {
   const t = z0 + h;
   poly([iso(x, y + d, z0), iso(x + w, y + d, z0), iso(x + w, y + d, t), iso(x, y + d, t)], shade(col, -26), g);
@@ -282,7 +282,7 @@ const goHome = a => walkTo(a, a.home[0] + rnd(-.25, .25), a.home[1] + rnd(-.2, .
 let last = performance.now();
 function tick(t) {
   const dt = Math.min(.05, (t - last) / 1000); last = t; let movedAny = false;
-  if (!paused) for (const a of Object.values(agents)) {
+  if (!paused && !$('panel-office').hidden) for (const a of Object.values(agents)) {
     if (!a.path.length) continue;
     const [tx, ty] = a.path[0]; const dx = tx - a.x, dy = ty - a.y; const d = Math.hypot(dx, dy); const step = a.speed * dt;
     const sx = iso(tx, ty)[0] - iso(a.x, a.y)[0]; if (Math.abs(sx) > .5) a.flip = sx < 0;
@@ -669,7 +669,7 @@ $('zout').onclick = () => { autoFit = false; animCam({ ...cam, s: Math.max(.6, c
 $('zre').onclick = () => { if (!location.hash || location.hash === '#office') { autoFit = true; animCam(HOME(),250); } else location.hash = 'office'; };
 $('zfs').onclick = () => { const s = $('stage'); document.fullscreenElement ? document.exitFullscreen() : s.requestFullscreen && s.requestFullscreen(); };
 $('zpause').onclick = e => { paused = !paused; $('stage').classList.toggle('paused',paused); e.currentTarget.textContent = paused ? '▶' : '❚❚'; e.currentTarget.setAttribute('aria-pressed',String(paused)); e.currentTarget.setAttribute('aria-label',paused ? 'Resume animation' : 'Pause animation'); };
-let showBubbles = innerWidth > 860; const updateBubbles = () => { $('stage').classList.toggle('quiet',!showBubbles); $('zbubbles').setAttribute('aria-pressed',String(showBubbles)); $('zbubbles').setAttribute('aria-label',showBubbles ? 'Hide speech bubbles' : 'Show speech bubbles'); };
+let showBubbles = false; const updateBubbles = () => { $('stage').classList.toggle('quiet',!showBubbles); $('zbubbles').setAttribute('aria-pressed',String(showBubbles)); $('zbubbles').setAttribute('aria-label',showBubbles ? 'Hide speech bubbles' : 'Show speech bubbles'); };
 $('zbubbles').onclick = () => { showBubbles = !showBubbles; updateBubbles(); }; updateBubbles();
 const tabs = [...document.querySelectorAll('.hq-tabs [role="tab"]')];
 let activePanel = 'office';
@@ -1362,7 +1362,8 @@ function renderConsole() {
   });
 }
 function route2() {
-  const h = (location.hash || '#office').slice(1); current = CONSOLES[h] ? h : 'office';
+  const h = (location.hash || '#office').slice(1); current = Object.hasOwn(CONSOLES,h) ? h : 'office';
+  $('jump-room').value=current;
   document.querySelectorAll('#nav a[data-room]').forEach(a => a.classList.toggle('on', a.dataset.room === current));
   document.querySelectorAll('.rc').forEach(c => { const selected = c.dataset.r === current; c.classList.toggle('on',selected); c.setAttribute('aria-pressed',String(selected)); });
   Object.entries(hits).forEach(([id, p]) => p.setAttribute('class', 'roomhit' + (id === current ? ' sel' : '')));
@@ -1370,9 +1371,35 @@ function route2() {
   autoFit = current === 'office'; animCam(current === 'office' ? HOME() : roomCam(current)); renderConsole(); $('nav').classList.remove('open');
 }
 addEventListener('hashchange', () => { if (activePanel !== 'office') selectPanel('office'); route2(); });
-function renderAll() { renderWalls(); renderGlance(); renderKpis(); renderJournal(); if (current === 'freedom') return; renderConsole(); }
+function renderAll() { renderWalls(); renderGlance(); renderKpis(); renderJournal(); if (current === 'freedom' && $('planf')) return; renderConsole(); }
 
 renderRoster(); renderRoomCards();
-await refresh(); route2(); updateStatuses();
-Object.keys(agents).forEach(runAgent);
-setInterval(refresh, 120000);
+for(const id of ROOM_IDS) $('jump-room').add(new Option(ROOMS[id].name,id));
+$('jump-room').onchange=e=>{location.hash=e.target.value};
+updateStatuses();
+let busy=false,started=false;
+const ageLabel=t=>Number.isFinite(Date.parse(t))?new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'time unavailable';
+async function coverage(){
+ const [dispatch,scan,ledger,news]=await Promise.all(['execution-dispatch','small-account-options','options-shadow-trades','catalyst-intelligence'].map(n=>getJSON('docs/data/'+n+'.json')));
+ const time=Date.parse(dispatch?.generatedAt),age=Date.now()-time;
+ const fresh=age>=0 && age<15*60000;
+ $('desk-fresh').textContent=dispatch?((fresh?'Monitor':'Older report')+' · '+ageLabel(dispatch.generatedAt)+(dispatch.monitorHealth==='OK'&&dispatch.dispatchHealth==='OK'?'':' · Check status')):'Monitor unavailable';
+ $('scan-health').textContent=Array.isArray(scan?.scanErrors)&&Number.isInteger(scan.underlyingsScannedCount)?'Options · '+scan.underlyingsScannedCount+' symbols attempted, '+scan.scanErrors.length+' errors, '+(scan.paperCandidates?.length??'unknown')+' affordable paper candidates. '+ageLabel(scan.generatedAt):'Option scan unavailable.';
+ $('quote-health').textContent=ledger?.summary?'Independent option outcomes · '+(ledger.summary.independentSamples??'unknown')+' · Last feed '+(ledger.quoteData?.lastSuccessfulFeed??'unverified')+' · '+ageLabel(ledger.generatedAt):'Quote evidence unavailable.';
+ $('catalyst-health').textContent=news?.mode==='FORWARD_PAPER_ONLY'&&Number.isInteger(news.coverage?.classified)?'Headlines · '+news.coverage.classified+' classified · '+ageLabel(news.generatedAt):'Catalyst report unavailable.';
+}
+async function reloadResearch(){
+ if(busy)return;
+ busy=true;const button=$('desk-refresh');button.disabled=true;button.textContent='Loading…';
+ try{
+   const [reports]=await Promise.allSettled([refresh(),coverage()]);
+   if(reports.status==='rejected')throw reports.reason;
+   if(!started){started=true;Object.keys(agents).forEach(runAgent);}
+ }catch{ $('desk-fresh').textContent='Incomplete data · retry refresh'; }
+ finally{busy=false;button.disabled=false;button.textContent='Refresh';}
+}
+$('desk-refresh').onclick=reloadResearch;
+if(location.hash && location.hash!=='#office')route2();
+else document.querySelector('#nav [data-room="office"]').classList.add('on');
+reloadResearch();
+setInterval(()=>{if(!document.hidden)reloadResearch()},120000);
