@@ -72,7 +72,7 @@ async function defense(read){
   const tag=k=>item.match(new RegExp('<'+k+'[^>]*>([\\s\\S]*?)</'+k+'>','i'))?.[1]||'';
   const url=plain(tag('link')),stamp=Date.parse(plain(tag('pubDate')));
   if(!/^https:\/\/www\.(war|defense)\.gov\/News\/Contracts\/Contract\/Article\/\d+\/[a-z0-9-]+\/?$/i.test(url)||!Number.isFinite(stamp))continue;
-  let body=tag('description').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
+  let body=[tag('content:encoded'),tag('description')].sort((a,b)=>b.length-a.length)[0].replace(/&lt;/g,'<').replace(/&gt;/g,'>');
   try{const html=await read(url);if(html.includes('$')||html.includes('&#36;'))body=html}catch{}
   const parsed=bulletin(body,url,new Date(stamp).toISOString());
   rows.push(...(parsed.length?parsed:[{source:'Defense',recipient:plain(tag('title')),date:date(stamp),kind:'Review bulletin',agency:body.length>1000?'Article needs review':'Summary only',url}]));
@@ -81,7 +81,7 @@ async function defense(read){
  return rows;
 }
 export async function collect(now,prior,read,samKey,ua){
- if(prior?.version===2&&now>=prior.at&&now-prior.at<15*60000&&prior.samConfigured===!!samKey)return prior;
+ if(prior?.version===3&&now>=prior.at&&now-prior.at<15*60000&&prior.samConfigured===!!samKey)return prior;
  const status={},rows=[];
  const attempt=async(key,fn)=>{
   try{const out=await fn();status[key]='OK · '+out.length;rows.push(...out)}
@@ -123,7 +123,7 @@ export async function collect(now,prior,read,samKey,ua){
  }
  status['SEC annual revenue']=ua?Object.values(revenues).filter(Boolean).length+' of '+Object.keys(revenues).length+' matched issuers':'Contact missing';
  rows.sort((a,b)=>Number(!!b.symbol)-Number(!!a.symbol)||String(b.date).localeCompare(String(a.date))||b.usd-a.usd);
- return {version:2,at:now,samConfigured:!!samKey,status,rows};
+ return {version:3,at:now,samConfigured:!!samKey,status,rows};
 }
 export function awardEvents(report,now){
  return (report?.rows||[]).filter(r=>r.source==='Defense'&&r.kind==='Announced value'&&r.symbol&&r.usd&&r.pct>0&&/T.*Z$/.test(r.date)&&Date.parse(r.date)<=now&&now-Date.parse(r.date)<=1800000)
@@ -136,7 +136,15 @@ export function publicReader(ua){
  if(!['api.sam.gov','api.usaspending.gov','www.war.gov','www.defense.gov','data.sec.gov'].includes(host)||!url.startsWith('https://')||Date.now()>=end)throw Error();
  const headers={'User-Agent':host==='data.sec.gov'?ua:'Teststock public contract research'};
  if(body)headers['Content-Type']='application/json';
- const r=await fetch(url,{headers,redirect:'error',method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(Math.max(1,Math.min(body?11000:6500,end-Date.now())))});
+ const official=host==='www.war.gov'||host==='www.defense.gov';
+ const r=await fetch(url,{headers,redirect:official?'manual':'error',method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(Math.max(1,Math.min(body?11000:6500,end-Date.now())))});
+ if(official&&[301,302,307,308].includes(r.status)&&r.headers.has('location')){
+  const dest=new URL(r.headers.get('location'),url);
+  if(['https://www.war.gov','https://www.defense.gov'].includes(dest.origin)&&dest.pathname.startsWith('/News/Contracts/')){
+   const page=await fetch(dest,{headers,redirect:'error',signal:AbortSignal.timeout(4000)});
+   if(page.ok)return page.text();
+  }
+ }
  if(!r.ok)throw Error();
  return host.startsWith('www.')?r.text():r.json();
  };

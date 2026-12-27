@@ -3,6 +3,7 @@
 <style>
 :root{color-scheme:dark;--muted:#a9b6ca;--surface:#152237;--border:#32435b;--accent:#71d7c0}
 *{box-sizing:border-box}body{margin:0;background:#0b1423;color:#f1f5fa;font:16px/1.55 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:24px}a{color:var(--accent)}h1{font-size:clamp(1.7rem,4vw,2.4rem);line-height:1.2;margin:18px 0 8px}h2{font-size:1.15rem;margin:24px 0 12px}p{color:var(--muted)}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}.card,.panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}.card strong{font-size:1.5rem;display:block;font-variant-numeric:tabular-nums}.muted{color:var(--muted);font-size:.87rem}.tag{color:var(--accent);font-weight:600}.panel{overflow-wrap:anywhere;margin:8px 0}.row{padding:12px 0;border-bottom:1px solid var(--border)}.row:last-child{border:0}.list{padding:0 16px}.headline{font-weight:600;display:block}.err{color:#ffb59b}.sources{display:flex;flex-wrap:wrap;gap:12px}.sources span{padding:5px 8px;background:#0b1423;border-radius:6px}button{background:#263d56;color:white;border:1px solid #52657e;border-radius:8px;padding:9px 13px;font:inherit;cursor:pointer}header{display:flex;justify-content:space-between;align-items:center;gap:16px} @media(max-width:480px){main{padding:16px}}
+#contracts button[aria-pressed=true]{background:#71d7c0;color:#0b1423}#contracts summary{cursor:pointer;color:var(--accent);padding:10px 0}#contracts .sources{gap:6px;margin-top:10px;font-size:.87rem}
 </style></head><body><main>
 <header><a href="./">← Teststock</a><button id="refresh">Refresh</button></header>
 <h1>Catalyst intelligence</h1><span class="tag">Paper research only · No orders</span>
@@ -44,16 +45,27 @@ function contracts(d){
  if(score)panel.append(el('p','Contracts including news · '+score.open+' open · '+score.closed+' closed · '+score.unknown+' unknown · Paper P&L '+(score.closed?money(score.netUsd):'—')));
  panel.append(el('div','Sample of public records. Defense obligations can lag 90 days. Values may span years. Percentages compare the amount with annual issuer revenue.','muted'));
  const compact=new Intl.NumberFormat('en-US',{notation:'compact',style:'currency',currency:'USD',maximumFractionDigits:2});
- const more=el('details','');more.append(el('summary','More records ('+Math.max(0,feed.rows.length-3)+')'));
- feed.rows.forEach((r,i)=>{
+ const list=el('div',''),filters=el('div','','sources');
+ panel.append(filters,list);
+ function show(source){
+ const rows=feed.rows.filter(r=>source==='All'||r.source===source);
+ list.replaceChildren();
+ for(const b of filters.children)b.setAttribute('aria-pressed',String(b.textContent===source));
+ const more=el('details','');more.append(el('summary','More records ('+Math.max(0,rows.length-3)+')'));
+ rows.forEach((r,i)=>{
   const row=el('div','','row'),url=safeLink(r.url);
   const a=el(url?'a':'span',(r.symbol?r.symbol+' · ':'')+r.recipient,'headline');
   if(url){a.href=url;a.rel='noopener noreferrer';a.target='_blank'}
   row.append(a,el('div',[r.kind,r.usd?compact.format(r.usd):null,r.pct!=null?(r.pct<0.01?'<0.01':fmt(r.pct))+'% of FY ending '+r.revenue.end:r.symbol?'Revenue comparison unavailable':null].filter(Boolean).join(' · ')),
   el('div',[r.source,r.date,r.agency,r.ref].filter(Boolean).join(' · '),'muted'));
-  (i<3?panel:more).append(row);
+  (i<3?list:more).append(row);
  });
- if(feed.rows.length>3)panel.append(more);
+ if(rows.length>3)list.append(more);
+ }
+ for(const name of ['All',...new Set(feed.rows.map(r=>r.source))]){
+  const btn=el('button',name);btn.type='button';btn.addEventListener('click',()=>show(name));filters.append(btn);
+ }
+ show('All');
  if(!feed.rows.length)panel.append(el('p','No records to display. Check source availability above.'));
 }
 async function load(){
