@@ -1,3 +1,4 @@
+import {affordable} from './option-scan-tools.mjs';
 import fs from 'node:fs/promises';
 import {createOptionQuoteSource} from './options-quote-source.mjs';
 import {openNewShadowTrades,resolveOptionShadowTrade,summarizeShadowTrades,newYorkSession,validOptionQuote} from './options-shadow-engine.mjs';
@@ -65,9 +66,9 @@ for(const trade of openTrades){
 const allowNew=String(process.env.SHADOW_OPEN_NEW||'true').toLowerCase()!=='false';
 // Re-query exact contracts before opening; scan scores are context, never entry quotes.
 const freshCandidates=[];
-if(allowNew&&marketSession.entryAllowed)for(const candidate of (scan.candidates||[]).slice(0,50)) {
+if(allowNew&&marketSession.entryAllowed)for(const candidate of (scan.paperCandidates??scan.candidates??[]).slice(0,50)) {
   const quote=await liveSnapshotFor(candidate.underlying,candidate.contract);
-  if(quote&&validOptionQuote(quote,new Date().toISOString()))freshCandidates.push({...candidate,bid:quote.bid,ask:quote.ask,oneContractPremiumDollars:quote.ask*100,quoteAt:quote.quoteAt,quoteFeed:quote.feed});
+  if(quote&&affordable(quote)&&validOptionQuote(quote,new Date().toISOString()))freshCandidates.push({...candidate,bid:quote.bid,ask:quote.ask,oneContractPremiumDollars:quote.ask*100,quoteAt:quote.quoteAt,quoteFeed:quote.feed});
 }
 const entryObservedAt=new Date().toISOString();
 const entrySession=newYorkSession(entryObservedAt);
