@@ -155,6 +155,25 @@
     "Proposal 2026-12-20-down3-early-off waiting for the board (risk reduction only)"
    ],
    "nextTest": "Fast-paper first week: compare real Alpaca paper fills with the research's tick-cost expectation (avg trade and spread paid). If the board agrees, down3 goes off; if not, watch it toward the 10-trade rollback. Single 'promising' lab pairs stay rejected as proposals (they churn week to week); only the walk-forward top list is tested. Day-trade rules and fixed-target Dip exits stay closed (lost on unseen data / before 2023)."
+  },
+  {
+   "week": "2026-12-27",
+   "worked": [
+    "Live Double 7s: 10 closed live trades, +$0.38 net, PF 1.21 by dollars (XLV +0.75% closed 12-22 on the 7-day high). It reached the 10-trade rollback point above 1.0, so it stays on. Open: XLP since 12-21 (+1.75% at the last mark)",
+    "Audit 44/44 green before this week's changes (Risk 23/23, Research 12/12, COO 9/9); every ClaudeBot workflow finished green this week",
+    "Dip desk exit research (Dex) reran 2026-12-27; the current sell rule stays the most consistent in its table (research only; the board picks)"
+   ],
+   "didNotWork": [
+    "Full-speed paper test (Alpaca PAPER): 0 trades in its first week. GitHub started every 9:20 ET slot 5-8 hours late (12-21 at 4:41 pm ET, 12-22 2:56 pm, 12-23 2:37 pm, 12-24 2:32 pm after the early close), so it watched at most 15 minutes a day and logged two afternoons as 'no signal'. The research's tick-cost comparison could not start",
+    "Paper '3 down days': 16 closed, 3 wins, PF 0.09 (-$4.91); live 0 for 2. The board turned it back on 2026-12-22 ('turn everything on'); proposal 2026-12-20-down3-early-off closed as decided. The 10-trade automatic rollback still guards it",
+    "Paper Double 7s: 16 closed, 8 wins, PF 0.36 (-$4.27) while live is PF 1.21 on 10 trades - paper and live still disagree",
+    "Scoreboard: bot -$35.60 vs SPY +$2.90 vs savings +$0.32 on the same dollars and days"
+   ],
+   "changed": [
+    "Full-speed paper test now starts itself on time: every run ends by dispatching a 'wait' run that sleeps until 9:20 ET on the next trading day (mktcal holidays and early closes, hand-off before GitHub's 6-hour job limit) and then dispatches the trade run (workflow_dispatch starts at once). The chain was started 2026-12-27 for Monday 12-28; the old cron slots stay as a backup that restarts it. A late start is now labeled in the session log. 11 new test cases. Paper only",
+    "Audit: COO warning when the full-speed test missed the newest finished session or only watched it from a late start (COO 10/10)"
+   ],
+   "nextTest": "Fast-paper first on-time week (from 12-28): confirm the wait chain hands off overnight and the trade run is watching by 9:25 ET; then compare real paper fills with the research's tick-cost expectation. Down3 stays on per the board; watch it to its 10-trade rollback. Single 'promising' lab pairs, day-trade rules and fixed-target Dip exits stay rejected (no new data)."
   }
  ]
 }
