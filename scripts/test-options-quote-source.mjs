@@ -22,3 +22,13 @@ test('explicit OPRA never falls back and indicative never pretends to be OPRA',a
  const opra=createOptionQuoteSource({mode:'opra',get:async()=>{throw Object.assign(Error('denied'),{status:403})}});await assert.rejects(opra.chain('SPY'));assert.equal(opra.status().lastSuccessfulFeed,null);
  const indi=createOptionQuoteSource({mode:'indicative',get:async()=>({snapshots:{}})});assert.equal((await indi.chain('SPY')).feed,'indicative');
 });
+
+test('exact quotes use one symbol request, preserving the selected feed',async()=>{
+ const urls=[];const source=createOptionQuoteSource({get:async u=>{urls.push(new URL(u));return {snapshots:{}}}});
+ const a='ABC270115C00010000',b='XYZ270115P00020000';
+ assert.equal((await source.contracts([a,b,a])).feed,'opra');
+ assert.equal(urls.length,1);assert.equal(urls[0].pathname,'/v1beta1/options/snapshots');
+ assert.equal(urls[0].searchParams.get('symbols'),a+','+b);
+ await assert.rejects(source.contracts(Array(101).fill(a)));
+ await assert.rejects(source.contracts([]));
+});
