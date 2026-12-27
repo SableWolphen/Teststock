@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Catalyst Intelligence | Teststock</title>
+<style>
+:root{color-scheme:dark;--muted:#a9b6ca;--surface:#152237;--border:#32435b;--accent:#71d7c0}
+*{box-sizing:border-box}body{margin:0;background:#0b1423;color:#f1f5fa;font:16px/1.55 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:24px}a{color:var(--accent)}h1{font-size:clamp(1.7rem,4vw,2.4rem);line-height:1.2;margin:18px 0 8px}h2{font-size:1.15rem;margin:24px 0 12px}p{color:var(--muted)}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}.card,.panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}.card strong{font-size:1.5rem;display:block;font-variant-numeric:tabular-nums}.muted{color:var(--muted);font-size:.87rem}.tag{color:var(--accent);font-weight:600}.panel{overflow-wrap:anywhere;margin:8px 0}.row{padding:12px 0;border-bottom:1px solid var(--border)}.row:last-child{border:0}.list{padding:0 16px}.headline{font-weight:600;display:block}.err{color:#ffb59b}.sources{display:flex;flex-wrap:wrap;gap:12px}.sources span{padding:5px 8px;background:#0b1423;border-radius:6px}button{background:#263d56;color:white;border:1px solid #52657e;border-radius:8px;padding:9px 13px;font:inherit;cursor:pointer}header{display:flex;justify-content:space-between;align-items:center;gap:16px} @media(max-width:480px){main{padding:16px}}
+</style></head><body><main>
+<header><a href="./">← Teststock</a><button id="refresh">Refresh</button></header>
+<h1>Catalyst intelligence</h1><span class="tag">Paper research only · No orders</span>
+<p id="status" role="status">Loading the latest research report…</p>
+<div class="cards" id="metrics"></div>
+<h2>Data sources</h2><div class="panel sources" id="sources">Waiting for data</div>
+<h2>Recent events</h2><div class="panel list" id="events">Waiting for data</div>
+<h2>Paper decisions</h2><div class="panel list" id="decisions">Waiting for data</div>
+<p>Reported news does not prove a directional edge. SEC filings are informational; hypothetical bid/ask observations are not broker fills. <a href="CATALYST-INTELLIGENCE.md">Research policy</a>.</p>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n};
+const money=n=>n==null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
+const fmt=n=>n==null?'—':Number(n).toFixed(2);
+function safeLink(url){try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null}catch{return null}}
+async function load(){
+ const button=$('refresh');button.disabled=true;
+ try{
+  const r=await fetch('data/catalyst-intelligence.json',{cache:'no-store'});if(!r.ok)throw Error();
+  const d=await r.json();if(d.mode!=='FORWARD_PAPER_ONLY'||d.action!=='NO_ACTION'||d.liveOrdersEnabled!==false)throw Error();
+  $('status').textContent='Last collected '+new Date(d.generatedAt).toLocaleString()+(Date.now()-Date.parse(d.generatedAt)>15*60000?' · Report is more than 15 minutes old':'')+' · '+d.elapsedMs+' ms scan';
+  $('status').className='';$('metrics').replaceChildren();
+  for(const [label,value] of [['Classified events',d.coverage.classified],['Paper trades closed',d.summary.closed],['Paper net P&L',d.summary.closed?money(d.summary.netUsd):'—'],['Profit factor',fmt(d.summary.profitFactor)],['Unknown exits',d.summary.unknown],['Sessions',d.summary.distinctSessions]]){
+   const card=el('div','','card');card.append(el('span',label,'muted'),el('strong',String(value)));$('metrics').append(card);
+  }
+  $('sources').replaceChildren(...Object.entries(d.sources).map(([k,v])=>el('span',k+': '+v)));
+  $('events').replaceChildren();
+  for(const e of d.events){const row=el('div','','row'),link=safeLink(e.url);let title=el(link?'a':'span',e.headline,'headline');if(link){title.href=link;title.target='_blank';title.rel='noopener noreferrer'}row.append(title,el('div',e.category.replaceAll('_',' ')+' · '+(e.symbols.join(', ')||'Filing')+' · '+e.source+' · '+new Date(e.createdAt).toLocaleString(),'muted'));$('events').append(row);}
+  if(!d.events.length)$('events').append(el('p','No classified events in the latest window.'));
+  $('decisions').replaceChildren(...d.decisions.map(e=>el('div',e.symbol+' · '+e.reason.replaceAll('_',' '),'row')));
+  if(!d.decisions.length)$('decisions').append(el('p','No paper candidates in this scan.'));
+ }catch{$('status').textContent='Research report is unavailable. No live action is authorized.';$('status').className='err';for(const id of ['metrics','sources','events','decisions'])$(id).replaceChildren();}
+ finally{button.disabled=false}
+}
+$('refresh').addEventListener('click',load);load();
+</script></body></html>

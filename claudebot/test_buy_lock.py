@@ -12,7 +12,11 @@ assert not buy_lock.locked()          # another denial is not the lock
 governor.check = real
 
 cfg = dip_bot.load(dip_bot.CONFIG)
+# This test exercises the desk when enabled, independent of the live risk-pause switch.
+# Only the in-memory fixture is changed; never modify the deployed configuration.
+cfg["enabled"] = True
 dip_bot.optbuy_waiting = lambda: False      # independent of whether the options desk is switched on
+dip_bot.options_open = lambda: True        # deterministic reserve; no dependency on the live ledger
 NOW = "2026-12-22T17:30:00Z"
 up = [100 + i * 0.1 for i in range(250)]
 def facts(bp, sig=True, held=None):
@@ -27,6 +31,8 @@ do = lambda f, led, lock: dip_bot.plan(f, cfg, led, {}, lock)["actions"][0]["do"
 assert do(facts(10), park, False) == "sell_park"
 assert do(facts(10), park, True) == "none"                            # the bug: VOO sold for a buy that is denied
 assert do(facts(60), park, False) == "buy" and do(facts(60), park, True) == "none"
+cfg["enabled"] = False
+assert do(facts(60), park, False) == "none"                         # disabled desk must stay disabled
 stop = {"positions": [{"symbol": "XLP", "entryPrice": 87.0, "usd": 16.0, "rule": "double7", "enteredAt": "2026-12-21T14:47:00Z"}], "trades": []}
 low = {"XLP": {"price": 80.0, "closes": up, "heldQty": 0.2}}
 assert do(facts(20, held=low), stop, True) == "sell"                  # exits always run
