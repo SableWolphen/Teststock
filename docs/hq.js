@@ -652,27 +652,33 @@ async function runAgent(k) { const a = agents[k]; await sleep(rnd(500, 4000)); f
 
 /* ============================== camera ============================== */
 const BW = 1560; const CX = 256, CY = 270;
-function base() { const r = svg.getBoundingClientRect(); const ar = r.width > 0 ? r.height / r.width : .64; return { w: BW, h: BW * Math.max(.5, Math.min(1.3, ar)) }; }
+function base() { const r = svg.getBoundingClientRect(); const ar = r.width > 0 && r.height > 0 ? r.height / r.width : .64; return { w: BW, h: BW * ar }; }
 const wide = () => innerWidth > 860;
-const HOME = () => ({ cx: wide() ? CX : CX - 40, cy: CY, s: wide() ? 1 : 1.7 });
+const HOME = () => { const B = base(); return { cx: CX, cy: 292, s: Math.min(B.w / 1512, B.h / 940) }; };
 cam = HOME(); let moved = false;
 function applyCam() { const B = base(); const w = B.w / cam.s, h = B.h / cam.s; if (typeof agents !== 'undefined') Object.values(agents).forEach(place); svg.setAttribute('viewBox', `${(cam.cx - w / 2).toFixed(1)} ${(cam.cy - h / 2).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`); }
-function animCam(to, ms = 650) { const from = { ...cam }; const t0 = performance.now();
-  (function st(t) { const f = Math.min(1, (t - t0) / ms), e = f < .5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2; cam = { cx: from.cx + (to.cx - from.cx) * e, cy: from.cy + (to.cy - from.cy) * e, s: from.s + (to.s - from.s) * e }; applyCam(); if (f < 1) requestAnimationFrame(st); })(t0); }
+let cameraMotion = 0;
+function animCam(to, ms = 650) { const motion = ++cameraMotion; const from = { ...cam }; const t0 = performance.now(); if (matchMedia('(prefers-reduced-motion: reduce)').matches) { cam = to; applyCam(); return; }
+  (function st(t) { if (motion !== cameraMotion) return; const f = Math.min(1, (t - t0) / ms), e = f < .5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2; cam = { cx: from.cx + (to.cx - from.cx) * e, cy: from.cy + (to.cy - from.cy) * e, s: from.s + (to.s - from.s) * e }; applyCam(); if (f < 1) requestAnimationFrame(st); })(t0); }
 function roomCam(id) { const r = ROOMS[id]; const [X, Y] = iso((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2); const span = (r.x1 - r.x0) + (r.y1 - r.y0); return { cx: X, cy: Y - 30, s: Math.min(wide() ? 1.75 : 2.2, 30 / span * (wide() ? .95 : 1.25)) }; }
-applyCam(); addEventListener('resize', applyCam);
-$('zin').onclick = () => animCam({ ...cam, s: Math.min(3.2, cam.s * 1.25) }, 250);
-$('zout').onclick = () => animCam({ ...cam, s: Math.max(.6, cam.s / 1.25) }, 250);
-$('zre').onclick = () => { location.hash = 'office'; };
+applyCam();
+let autoFit = true;
+new ResizeObserver(() => { if (autoFit) cam = HOME(); applyCam(); }).observe(svg);
+$('zin').onclick = () => { autoFit = false; animCam({ ...cam, s: Math.min(3.2, cam.s * 1.25) }, 250); };
+$('zout').onclick = () => { autoFit = false; animCam({ ...cam, s: Math.max(.6, cam.s / 1.25) }, 250); };
+$('zre').onclick = () => { if (!location.hash || location.hash === '#office') { autoFit = true; animCam(HOME(),250); } else location.hash = 'office'; };
 $('zfs').onclick = () => { const s = $('stage'); document.fullscreenElement ? document.exitFullscreen() : s.requestFullscreen && s.requestFullscreen(); };
-$('zpause').onclick = e => { paused = !paused; e.currentTarget.textContent = paused ? '▶' : '❚❚'; };
+$('zpause').onclick = e => { paused = !paused; $('stage').classList.toggle('paused',paused); e.currentTarget.textContent = paused ? '▶' : '❚❚'; e.currentTarget.setAttribute('aria-pressed',String(paused)); e.currentTarget.setAttribute('aria-label',paused ? 'Resume animation' : 'Pause animation'); };
+let showBubbles = innerWidth > 860; const updateBubbles = () => { $('stage').classList.toggle('quiet',!showBubbles); $('zbubbles').setAttribute('aria-pressed',String(showBubbles)); $('zbubbles').setAttribute('aria-label',showBubbles ? 'Hide speech bubbles' : 'Show speech bubbles'); };
+$('zbubbles').onclick = () => { showBubbles = !showBubbles; updateBubbles(); }; updateBubbles();
+$('room-details').onclick = () => $('console').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',block:'start'});
 let drag = null;
 svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, c: { ...cam } }; moved = false; });
 svg.addEventListener('pointermove', e => { if (!drag) return; const r = svg.getBoundingClientRect(); const k = (BW / cam.s) / r.width; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (Math.hypot(dx, dy) > 4) { moved = true; svg.classList.add('drag'); } if (moved) { cam.cx = drag.c.cx - dx * k; cam.cy = drag.c.cy - dy * k; applyCam(); } });
-addEventListener('pointerup', () => { drag = null; svg.classList.remove('drag'); setTimeout(() => moved = false, 0); });
-svg.addEventListener('wheel', e => { e.preventDefault(); cam.s = Math.max(.6, Math.min(3.2, cam.s * (e.deltaY < 0 ? 1.1 : .9))); applyCam(); }, { passive: false });
-function focusAgent(k) { const a = agents[k]; if (location.hash.slice(1) !== a.room) location.hash = a.room; setTimeout(() => { const [X, Y] = iso(a.x, a.y); animCam({ cx: X, cy: Y - 50, s: 2.3 }); }, 60);
+  if (Math.hypot(dx, dy) > 4) { moved = true; svg.classList.add('drag'); } if (moved) { autoFit = false; cameraMotion++; cam.cx = drag.c.cx - dx * k; cam.cy = drag.c.cy - dy * k; applyCam(); } });
+const clearDrag = () => { drag = null; svg.classList.remove('drag'); setTimeout(() => moved = false, 0); }; addEventListener('pointerup',clearDrag); addEventListener('pointercancel',clearDrag);
+svg.addEventListener('wheel', e => { e.preventDefault(); autoFit = false; cameraMotion++; cam.s = Math.max(.6, Math.min(3.2, cam.s * (e.deltaY < 0 ? 1.1 : .9))); applyCam(); }, { passive: false });
+function focusAgent(k) { autoFit = false; const a = agents[k]; if (location.hash.slice(1) !== a.room) location.hash = a.room; setTimeout(() => { const [X, Y] = iso(a.x, a.y); animCam({ cx: X, cy: Y - 50, s: 2.3 }); }, 60);
   document.querySelectorAll('.ag').forEach(x => x.classList.toggle('on', x.dataset.k === k)); }
 
 /* ============================== theme / clock ============================== */
@@ -902,7 +908,7 @@ function renderKpis() {
   $('kpis').innerHTML = k.map(([l, v, s, c], i) => `<div class="kpi${i === 0 ? ' kpi-wide' : ''}"><div class="l">${l}</div><div class="v ${c}">${esc(v)}</div><div class="s">${esc(s)}</div></div>`).join('');
 }
 function renderRoomCards() {
-  $('roomcards').innerHTML = ROOM_IDS.map(id => `<div class="rc" id="rc-${id}" data-r="${id}"><b>${ROOMS[id].icon} ${ROOMS[id].short}</b><span>–</span></div>`).join('');
+  $('roomcards').innerHTML = ROOM_IDS.map(id => `<button type="button" class="rc" id="rc-${id}" data-r="${id}" aria-pressed="false"><b>${ROOMS[id].icon} ${ROOMS[id].short}</b><span>–</span></button>`).join('');
   document.querySelectorAll('.rc').forEach(c => c.onclick = () => { location.hash = c.dataset.r; });
 }
 let jmode = 'all';
@@ -1295,10 +1301,10 @@ function renderConsole() {
 function route2() {
   const h = (location.hash || '#office').slice(1); current = CONSOLES[h] ? h : 'office';
   document.querySelectorAll('#nav a[data-room]').forEach(a => a.classList.toggle('on', a.dataset.room === current));
-  document.querySelectorAll('.rc').forEach(c => c.classList.toggle('on', c.dataset.r === current));
+  document.querySelectorAll('.rc').forEach(c => { const selected = c.dataset.r === current; c.classList.toggle('on',selected); c.setAttribute('aria-pressed',String(selected)); });
   Object.entries(hits).forEach(([id, p]) => p.setAttribute('class', 'roomhit' + (id === current ? ' sel' : '')));
   const [t, s] = TITLES[current]; $('title').textContent = t; $('subtitle').textContent = s; document.title = (current === 'office' ? '' : t + ' · ') + 'Teststock HQ';
-  animCam(current === 'office' ? HOME() : roomCam(current)); renderConsole(); $('nav').classList.remove('open');
+  autoFit = current === 'office'; animCam(current === 'office' ? HOME() : roomCam(current)); renderConsole(); $('nav').classList.remove('open');
 }
 addEventListener('hashchange', route2);
 function renderAll() { renderWalls(); renderGlance(); renderKpis(); renderJournal(); if (current === 'freedom') return; renderConsole(); }
