@@ -7,7 +7,7 @@
 <meta name="description" content="Teststock HQ: read-only trade status, research, and risk snapshots. Check the broker for actual orders and fills.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="hq.css?v=20261226-hq-home">
+<link rel="stylesheet" href="hq.css?v=20261226-compact">
 <style>
 #idle-comparison input{display:block;width:100%;box-sizing:border-box;background:var(--panel2);color:var(--text);padding:10px;border:1px solid var(--line2);border-radius:8px;margin-top:5px;font-size:16px}
 #idle-comparison label{font-size:13px}
@@ -44,14 +44,25 @@
         <div class="sub" id="subtitle">What the latest snapshots show</div>
       </div>
       <div class="right">
-        <span class="chip live" title="The dashboard page is loaded. This does not indicate a live Robinhood connection."><i></i>Dashboard online</span>
+        <span class="chip live" title="The dashboard page is loaded. This does not indicate a live Robinhood connection."><i></i>Dashboard online · read-only</span>
         <span class="clock" id="clock">--:--</span>
         <div class="seg" id="theme" title="Office theme"><button data-t="auto">Auto</button><button data-t="day">Day</button><button data-t="night">Night</button></div>
       </div>
     </header>
 
-    <section class="office-home" aria-labelledby="office-heading">
-      <div class="office-head"><div><h2 id="office-heading">Office floor</h2><p>Explore the rooms and animated research team.</p></div><a class="quick-link" href="catalyst-intelligence.html">⚡ Catalysts <span aria-hidden="true">↗</span></a></div>
+    <nav class="hq-tabs" role="tablist" aria-label="HQ sections">
+      <button type="button" role="tab" id="tab-office" aria-controls="panel-office" aria-selected="true">Office</button>
+      <button type="button" role="tab" id="tab-report" aria-controls="panel-report" aria-selected="false" tabindex="-1">Room</button>
+      <button type="button" role="tab" id="tab-results" aria-controls="panel-results" aria-selected="false" tabindex="-1">Results</button>
+      <button type="button" role="tab" id="tab-team" aria-controls="panel-team" aria-selected="false" tabindex="-1">Team</button>
+      <button type="button" role="tab" id="tab-log" aria-controls="panel-log" aria-selected="false" tabindex="-1">Log</button>
+    </nav>
+    <section class="office-home" id="panel-office" role="tabpanel" aria-labelledby="tab-office">
+      <div class="home-summary" aria-label="Profit and loss overview">
+        <button type="button" id="home-private-link" class="home-metric"><span>Account P&amp;L · private</span><strong id="home-private-value">Not set</strong><small id="home-private-note">Add realized total</small></button>
+        <button type="button" id="home-paper-link" class="home-metric"><span>Forward paper P&amp;L</span><strong id="home-paper-value">Loading…</strong><small>Practice money only</small></button>
+      </div>
+      <div class="office-head"><h2 id="office-heading">Office floor</h2><a class="quick-link" href="catalyst-intelligence.html">⚡ Catalysts <span aria-hidden="true">↗</span></a></div>
       <div class="stagewrap">
         <div class="stage" id="stage">
           <svg id="svg" role="img" aria-label="Isometric Teststock office with animated agents"></svg>
@@ -61,13 +72,25 @@
             <button id="zbubbles" title="Toggle speech bubbles" aria-label="Show speech bubbles" aria-pressed="false">☏</button>
             <button id="zpause" title="Pause animation" aria-label="Pause animation" aria-pressed="false">❚❚</button>
           </div>
-          <div class="hint" id="hint">Tap a room below to explore · visual simulation</div>
+          <div class="hint" id="hint">Animated simulation · not broker activity</div>
         </div>
-        <div class="room-head"><h3>Rooms</h3><button type="button" id="room-details">Room details ↓</button></div>
+        <div class="room-head"><h3>Rooms</h3><button type="button" id="room-details">Room report →</button></div>
         <div class="rooms" id="roomcards" aria-label="Office rooms"></div>
       </div>
     </section>
 
+    <div id="panel-results" role="tabpanel" aria-labelledby="tab-results" hidden>
+    <section class="private-pnl" aria-labelledby="private-pnl-heading">
+      <h2 id="private-pnl-heading">Your account P&amp;L</h2>
+      <p>Enter the all-time realized P&amp;L from your broker. Public Teststock cannot access your private brokerage account. This optional manual snapshot stays in this browser; do not use on a shared device.</p>
+      <form id="private-pnl-form">
+        <label for="private-pnl-input">Realized total ($)</label>
+        <input id="private-pnl-input" type="number" step=".01" required placeholder="Enter gain or loss" autocomplete="off">
+        <button type="submit">Save privately</button><button type="button" id="private-pnl-clear">Clear</button>
+      </form>
+      <p id="private-pnl-status" role="status">No private snapshot saved.</p>
+      <a href="https://robinhood.com/" target="_blank" rel="noopener noreferrer">Open Robinhood</a>
+    </section>
     <section class="paper-evidence" id="paper-evidence" aria-labelledby="paper-evidence-title">
       <div class="paper-evidence-head">
         <h2 id="paper-evidence-title">Trading evidence</h2>
@@ -114,11 +137,12 @@
     <section class="glance" id="glance" aria-label="At a glance"></section>
     <details class="more" id="more"><summary>All status details</summary><section class="kpis" id="kpis"></section></details>
 
-    <section class="console" id="console"></section>
+    </div>
+    <section id="panel-report" role="tabpanel" aria-labelledby="tab-report" hidden><section class="console" id="console"></section></section>
 
-    <section class="team-panel" aria-labelledby="team-heading"><h2 id="team-heading">Research team</h2><aside class="roster" id="roster"></aside></section>
+    <section class="team-panel" id="panel-team" role="tabpanel" aria-labelledby="tab-team" hidden><h2 id="team-heading">Research team</h2><aside class="roster" id="roster"></aside></section>
 
-    <section class="journal">
+    <section class="journal" id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
       <div class="jhead"><b>Journal</b><span id="jsub"></span>
         <div class="seg" id="jseg"><button data-j="all" class="on">Everything</button><button data-j="crypto">Crypto</button><button data-j="options">Options</button><button data-j="paper">Paper</button><button data-j="tasks">Scheduled</button></div></div>
       <div class="jlist" id="jlist"></div>
@@ -127,7 +151,7 @@
   </main>
 </div>
 <script type="module" src="paper-evidence.mjs?v=2"></script>
-<script type="module" src="hq.js?v=20261226-hq-home"></script>
+<script type="module" src="hq.js?v=20261226-compact"></script>
 <script type="module" src="idle-cash.mjs"></script>
 </body>
 </html>

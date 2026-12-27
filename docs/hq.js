@@ -671,14 +671,77 @@ $('zfs').onclick = () => { const s = $('stage'); document.fullscreenElement ? do
 $('zpause').onclick = e => { paused = !paused; $('stage').classList.toggle('paused',paused); e.currentTarget.textContent = paused ? '▶' : '❚❚'; e.currentTarget.setAttribute('aria-pressed',String(paused)); e.currentTarget.setAttribute('aria-label',paused ? 'Resume animation' : 'Pause animation'); };
 let showBubbles = innerWidth > 860; const updateBubbles = () => { $('stage').classList.toggle('quiet',!showBubbles); $('zbubbles').setAttribute('aria-pressed',String(showBubbles)); $('zbubbles').setAttribute('aria-label',showBubbles ? 'Hide speech bubbles' : 'Show speech bubbles'); };
 $('zbubbles').onclick = () => { showBubbles = !showBubbles; updateBubbles(); }; updateBubbles();
-$('room-details').onclick = () => $('console').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',block:'start'});
+const tabs = [...document.querySelectorAll('.hq-tabs [role="tab"]')];
+let activePanel = 'office';
+function selectPanel(name, moveFocus = false) {
+  const tab = tabs.find(t => t.id === 'tab-' + name);
+  if (!tab) return;
+  activePanel = name;
+  for (const t of tabs) {
+    const selected = t === tab;
+    t.setAttribute('aria-selected', String(selected));
+    t.tabIndex = selected ? 0 : -1;
+    $(t.getAttribute('aria-controls')).hidden = !selected;
+  }
+  if (name === 'office') requestAnimationFrame(() => { if (activePanel === 'office') { if (autoFit) cam = HOME(); applyCam(); } });
+  if (moveFocus) tab.focus({preventScroll:true});
+  window.scrollTo({top:0,behavior:'instant'});
+}
+for (const tab of tabs) {
+  tab.addEventListener('click', () => selectPanel(tab.id.slice(4)));
+  tab.addEventListener('keydown', e => {
+    const i = tabs.indexOf(tab);
+    const next = e.key === 'ArrowRight' ? (i+1)%tabs.length : e.key === 'ArrowLeft' ? (i+tabs.length-1)%tabs.length : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length-1 : -1;
+    if (next >= 0) { e.preventDefault(); selectPanel(tabs[next].id.slice(4),true); }
+  });
+}
+$('room-details').onclick = () => selectPanel('report',true);
+
+// This is an optional user-entered local snapshot, not a connected broker feed.
+// No account identifiers, values, or storage contents are sent to the server.
+const pnlKey = 'teststock-hq:private-realized-pnl:v1';
+let privateSnapshot = null;
+try {
+  const v = JSON.parse(localStorage.getItem(pnlKey) || 'null');
+  if (v && Number.isFinite(v.total) && Number.isFinite(Date.parse(v.savedAt))) privateSnapshot = v;
+} catch {}
+const privateAmount = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',signDisplay:'exceptZero'});
+function updatePrivatePnl() {
+  const value = $('home-private-value');
+  value.textContent = privateSnapshot ? privateAmount.format(privateSnapshot.total) : 'Not set';
+  value.className = privateSnapshot ? cls(privateSnapshot.total) : '';
+  $('home-private-note').textContent = privateSnapshot ? 'Manual · '+new Date(privateSnapshot.savedAt).toLocaleDateString() : 'Add realized total';
+  $('private-pnl-input').value = privateSnapshot ? String(privateSnapshot.total) : '';
+  $('private-pnl-status').textContent = privateSnapshot ? 'Manual snapshot · saved '+new Date(privateSnapshot.savedAt).toLocaleString()+' · not a live broker feed.' : 'No private snapshot saved.';
+}
+$('private-pnl-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const raw = $('private-pnl-input').value.trim();
+  const total = Number(raw);
+  if (!raw || !Number.isFinite(total)) return;
+  privateSnapshot = {total:Math.round(total*100)/100,savedAt:new Date().toISOString()};
+  try { localStorage.setItem(pnlKey,JSON.stringify(privateSnapshot)); } catch { updatePrivatePnl(); $('private-pnl-status').textContent = 'Shown for this visit only; browser storage unavailable.'; return; }
+  updatePrivatePnl();
+});
+$('private-pnl-clear').addEventListener('click', () => { privateSnapshot = null; try{localStorage.removeItem(pnlKey)}catch{} updatePrivatePnl(); });
+$('home-private-link').onclick = () => { selectPanel('results',true); $('private-pnl-input').focus({preventScroll:true}); };
+$('home-paper-link').onclick = () => { selectPanel('results',true); $('paper-evidence').scrollIntoView({block:'start'}); };
+function updateHomePaper(){
+  const source = $('paper-forward-value').textContent;
+  $('home-paper-value').textContent = source;
+  $('home-paper-value').className = source.startsWith('-') ? 'down' : source.startsWith('+') ? 'up' : '';
+}
+new MutationObserver(updateHomePaper).observe($('paper-forward-value'),{childList:true,characterData:true,subtree:true});
+updateHomePaper(); updatePrivatePnl();
+
+document.querySelectorAll('#nav a[data-room], #nav .brand').forEach(a => a.addEventListener('click', () => { selectPanel('office'); $('nav').classList.remove('open'); }));
 let drag = null;
 svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, c: { ...cam } }; moved = false; });
 svg.addEventListener('pointermove', e => { if (!drag) return; const r = svg.getBoundingClientRect(); const k = (BW / cam.s) / r.width; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (Math.hypot(dx, dy) > 4) { moved = true; svg.classList.add('drag'); } if (moved) { autoFit = false; cameraMotion++; cam.cx = drag.c.cx - dx * k; cam.cy = drag.c.cy - dy * k; applyCam(); } });
 const clearDrag = () => { drag = null; svg.classList.remove('drag'); setTimeout(() => moved = false, 0); }; addEventListener('pointerup',clearDrag); addEventListener('pointercancel',clearDrag);
 svg.addEventListener('wheel', e => { e.preventDefault(); autoFit = false; cameraMotion++; cam.s = Math.max(.6, Math.min(3.2, cam.s * (e.deltaY < 0 ? 1.1 : .9))); applyCam(); }, { passive: false });
-function focusAgent(k) { autoFit = false; const a = agents[k]; if (location.hash.slice(1) !== a.room) location.hash = a.room; setTimeout(() => { const [X, Y] = iso(a.x, a.y); animCam({ cx: X, cy: Y - 50, s: 2.3 }); }, 60);
+function focusAgent(k) { selectPanel('office'); autoFit = false; const a = agents[k]; if (location.hash.slice(1) !== a.room) location.hash = a.room; setTimeout(() => { const [X, Y] = iso(a.x, a.y); animCam({ cx: X, cy: Y - 50, s: 2.3 }); }, 60);
   document.querySelectorAll('.ag').forEach(x => x.classList.toggle('on', x.dataset.k === k)); }
 
 /* ============================== theme / clock ============================== */
@@ -1306,7 +1369,7 @@ function route2() {
   const [t, s] = TITLES[current]; $('title').textContent = t; $('subtitle').textContent = s; document.title = (current === 'office' ? '' : t + ' · ') + 'Teststock HQ';
   autoFit = current === 'office'; animCam(current === 'office' ? HOME() : roomCam(current)); renderConsole(); $('nav').classList.remove('open');
 }
-addEventListener('hashchange', route2);
+addEventListener('hashchange', () => { if (activePanel !== 'office') selectPanel('office'); route2(); });
 function renderAll() { renderWalls(); renderGlance(); renderKpis(); renderJournal(); if (current === 'freedom') return; renderConsole(); }
 
 renderRoster(); renderRoomCards();
