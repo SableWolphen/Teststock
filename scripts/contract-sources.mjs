@@ -49,14 +49,15 @@ export function sam(data){
 }
 export function bulletin(html,url,stamp){
  const rows=[];
- for(const block of html.split(/<\/p>|<br\s*\/?>|\n/i)){
+ html=html.replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/&#(?:36|x24);/gi,'$').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+ for(const block of html.split(/<\/?p\b[^>]*>|<br\s*\/?>|<\/div>/i)){
   const text=plain(block).replace(/\*/g,'');
-  const match=text.match(/^(.{2,180}?),\s+([^$]{1,150}?)\b(?:is|was|has been) (?:being )?awarded (?:an? )?\$([\d,.]+)/i);
+  const match=text.match(/^(.{2,180}?),\s+([^$]{1,150}?)\b(?:is|was|has been|were|are) (?:being )?awarded (?:an? )?(?:[a-z-]+ ){0,6}\$([\d,.]+)/i);
   if(!match)continue;
   const [,first,rest,price]=match;
   const name=[first,...rest.split(',')].map(s=>s.trim());
   const recipient=name.slice(0,2).join(', ');
-  const multi=/;|joint venture|consortium|multiple award|shared ceiling|each awarded/i.test(match[0]+text.slice(match[0].length,match[0].length+130));
+  const multi=/;|\b(?:JV|were|are)\b|joint venture|consortium|multiple award|shared ceiling|each awarded/i.test(match[0]+text.slice(match[0].length,match[0].length+130));
   rows.push({source:'Defense',recipient:issuer(recipient)?recipient:first,usd:amount(price),date:stamp,kind:multi?'Shared or ambiguous':'Announced value',ambiguous:multi,url});
  }
  return rows;
@@ -72,15 +73,15 @@ async function defense(read){
   const url=plain(tag('link')),stamp=Date.parse(plain(tag('pubDate')));
   if(!/^https:\/\/www\.(war|defense)\.gov\/News\/Contracts\/Contract\/Article\/\d+\/[a-z0-9-]+\/?$/i.test(url)||!Number.isFinite(stamp))continue;
   let body=tag('description').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
-  try{const html=await read(url);if(/<p\b/i.test(html)&&html.includes('$'))body=html}catch{}
+  try{const html=await read(url);if(html.includes('$')||html.includes('&#36;'))body=html}catch{}
   const parsed=bulletin(body,url,new Date(stamp).toISOString());
-  rows.push(...(parsed.length?parsed:[{source:'Defense',recipient:plain(tag('title')),date:date(stamp),kind:'Review bulletin',url}]));
+  rows.push(...(parsed.length?parsed:[{source:'Defense',recipient:plain(tag('title')),date:date(stamp),kind:'Review bulletin',agency:body.length>1000?'Article needs review':'Summary only',url}]));
  }
  if(!rows.length)throw Error();
  return rows;
 }
 export async function collect(now,prior,read,samKey,ua){
- if(prior?.version===1&&now>=prior.at&&now-prior.at<15*60000&&prior.samConfigured===!!samKey)return prior;
+ if(prior?.version===2&&now>=prior.at&&now-prior.at<15*60000&&prior.samConfigured===!!samKey)return prior;
  const status={},rows=[];
  const attempt=async(key,fn)=>{
   try{const out=await fn();status[key]='OK · '+out.length;rows.push(...out)}
@@ -89,8 +90,19 @@ export async function collect(now,prior,read,samKey,ua){
  const us='https://api.usaspending.gov/api/v2/search/spending_by_transaction/';
  const query=(start,end)=>({filters:{award_type_codes:['A','B','C','D'],time_period:[{start_date:date(now-start*day),end_date:date(now-end*day)}]},fields:['Award ID','Mod','Recipient Name','Action Date','Transaction Amount','Awarding Agency','Award Type'],sort:'Transaction Amount',order:'desc',limit:100,page:1});
  const md=t=>date(t).replace(/(\d+)-(\d+)-(\d+)/,'$2/$3/$1');
+ async function historical(){
+  for(const days of [100,94,92]){
+   try{
+    const body=query(days,90);
+    if(days!==92)body.filters.agencies=[{type:'awarding',tier:'toptier',name:'Department of Defense'}];
+    const records=spending(await read(us,body)).filter(r=>/defense|department of war|army|navy|air force/i.test(r.agency));
+    if(records.length||days===92)return records;
+   }catch{if(days===92)throw Error()}
+   await new Promise(resolve=>setTimeout(resolve,700));
+  }
+ }
  const jobs=[attempt('Defense',()=>defense(read)),attempt('USAspending',async()=>spending(await read(us,query(6,0)))),
- attempt('Delayed defense',async()=>spending(await read(us,query(100,90))).filter(r=>/defense|department of war|army|navy|air force/i.test(r.agency)))];
+ attempt('Delayed defense',historical)];
  if(samKey)jobs.push(attempt('SAM.gov',async()=>sam(await read('https://api.sam.gov/opportunities/v2/search?'+new URLSearchParams({api_key:samKey,ptype:'a',postedFrom:md(now-3*day),postedTo:md(now),limit:100,offset:0})))));
  else status['SAM.gov']='Key missing';
  await Promise.all(jobs);
@@ -111,7 +123,7 @@ export async function collect(now,prior,read,samKey,ua){
  }
  status['SEC annual revenue']=ua?Object.values(revenues).filter(Boolean).length+' of '+Object.keys(revenues).length+' matched issuers':'Contact missing';
  rows.sort((a,b)=>Number(!!b.symbol)-Number(!!a.symbol)||String(b.date).localeCompare(String(a.date))||b.usd-a.usd);
- return {version:1,at:now,samConfigured:!!samKey,status,rows};
+ return {version:2,at:now,samConfigured:!!samKey,status,rows};
 }
 export function awardEvents(report,now){
  return (report?.rows||[]).filter(r=>r.source==='Defense'&&r.kind==='Announced value'&&r.symbol&&r.usd&&r.pct>0&&/T.*Z$/.test(r.date)&&Date.parse(r.date)<=now&&now-Date.parse(r.date)<=1800000)
@@ -124,7 +136,7 @@ export function publicReader(ua){
  if(!['api.sam.gov','api.usaspending.gov','www.war.gov','www.defense.gov','data.sec.gov'].includes(host)||!url.startsWith('https://')||Date.now()>=end)throw Error();
  const headers={'User-Agent':host==='data.sec.gov'?ua:'Teststock public contract research'};
  if(body)headers['Content-Type']='application/json';
- const r=await fetch(url,{headers,redirect:'error',method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(Math.max(1,Math.min(8000,end-Date.now())))});
+ const r=await fetch(url,{headers,redirect:'error',method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(Math.max(1,Math.min(body?11000:6500,end-Date.now())))});
  if(!r.ok)throw Error();
  return host.startsWith('www.')?r.text():r.json();
  };
