@@ -124,3 +124,17 @@ test('Collector failure isolation, real disclosure time, revenue comparison, bre
  assert.equal(r.action,'NO_ACTION');assert.equal(r.contractSummary.open,1);assert.equal(r.trades[0].symbol,'LMT');
  assert.equal(confirm(r.events[0],bars.map(b=>({...b,v:100})),quote(snap.latestQuote,NOW),NOW,NOW+3600000),'NO_CONFIRMED_BREAKOUT');
 });
+test('Multiline awards, shared ceilings and a delayed agency retry',async()=>{
+ const row=bulletin(paragraph.replace('was awarded','was\nawarded'),release,stamp)[0];
+ assert.equal(row.usd,50000000);
+ const shared=bulletin(paragraph.replace('was awarded','were awarded'),release,stamp)[0];
+ assert.ok(shared.ambiguous);
+ let attempts=0;
+ const result=await collect(NOW,null,async(url,q)=>{
+  if(!q)throw Error();
+  if(!q.filters.agencies)return {results:[]};
+  if(++attempts===1)throw Error();
+  return {results:[{'Transaction Amount':50,generated_internal_id:'CONT_AWD_X','Awarding Agency':'Department of Defense','Recipient Name':'Example'}]};
+ },null,null);
+ assert.equal(result.status['Delayed defense'],'OK · 1');assert.equal(attempts,2);
+});

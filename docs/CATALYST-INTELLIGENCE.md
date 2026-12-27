@@ -20,7 +20,7 @@ Report completed independent episodes, observed net P&L, profit factor, average 
 
 ## Runtime
 
-GitHub Actions schedules a scan every five minutes during a broad weekday US market envelope and on relevant main pushes, also manual dispatch. Actual schedules can be delayed or dropped. Network reads have ten-second per-request and 90-second overall deadlines including a 35-second public records budget; no new dependencies. The workflow publishes only its own research JSON, rejects corrupt existing ledgers and does not print credentials. Missing feeds are explicitly labeled; missing or truncated news blocks new hypothetical entries.
+GitHub Actions schedules a scan every five minutes during a broad weekday US market envelope with extra evening scans and on relevant main pushes, also manual dispatch. Actual schedules can be delayed or dropped. Network reads have at most eleven-second per-request and 90-second overall deadlines including a 35-second public records budget; no new dependencies. The workflow publishes only its own research JSON, rejects corrupt existing ledgers and does not print credentials. Missing feeds are explicitly labeled; missing or truncated news blocks new hypothetical entries.
 
 - Run locally: `node --test scripts/test-catalyst-intelligence.mjs`.
 - Run Actions > Catalyst intelligence (paper research) > Run workflow on main.
@@ -35,6 +35,6 @@ Each scheduled worker reuses the previous contract scan for up to 15 minutes. Th
 
 - Defense RSS and the three newest bulletins from the official site. The parser recognizes simple single-recipient award wording. Unparsed bulletins link to the original for review. Only timestamped, mapped Defense awards with a revenue comparison within the existing 30-minute news window can enter the paper checks directly. Headlines continue to be evaluated separately. After-hours releases will generally age out.
 - SAM.gov Opportunities v2 award notices over four calendar dates, first 100 results. Add SAM_API_KEY as an Actions repository secret. Missing key disables only this source. Dates have no reliable intraday timestamp here.
-- USAspending transactions, 100 highest amounts over seven dates and a separate sample 90–100 days back filtered for defense agencies. Obligations may be modifications. These and SAM notices are context only.
+- USAspending transactions, 100 highest amounts over seven dates and a separate sample 90–100 days back (narrower on retries) filtered for defense agencies. Obligations may be modifications. These and SAM notices are context only.
 - SEC EDGAR 8-K metadata is informational. Company Facts provides annual US GAAP USD revenue from recent 10-K filings for up to twelve mapped issuers. Exact normalized names use a limited curated parent map. A contract amount divided by annual revenue is a scale comparison, not expected earnings. No estimated revenue is substituted.
 - Contract results include both contract headlines and Defense observations. They are a subset of the main ledger. The same award may appear across sources. Never sum the displayed amounts.
