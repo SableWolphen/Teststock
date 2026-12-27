@@ -129,4 +129,13 @@ assert au.feed_current("2026-12-24", _u("2026-12-28T12:00"))[0]                 
 cs = [x for r in au.run()["reports"] for x in r["checks"]]
 assert {"Market-wide lab has the latest session", "Fast-paper top list is current"} <= {x["check"] for x in cs}
 assert all(x["status"] in ("pass", "warn") for x in cs if x["check"] in ("Market-wide lab has the latest session", "Fast-paper top list is current"))
+
+# CEO 2026-12-27: full-speed paper test must have watched the newest finished session from the open
+from datetime import datetime as _dt, timezone as _tz
+_now = _dt(2026, 12, 29, 2, 0, tzinfo=_tz.utc)                 # evening of Mon 12-28 (CT)
+assert au.fast_paper_on_time({"sessions": {"2026-12-28": "no signal from the top list"}}, _now)[0]
+assert not au.fast_paper_on_time({"sessions": {"2026-12-28": "no signal from the top list (watched only from 14:56 ET: the run started late)"}}, _now)[0]
+assert not au.fast_paper_on_time({"sessions": {"2026-12-23": "no signal from the top list"}}, _now)[0]
+assert not au.fast_paper_on_time({}, _now)[0]
+assert "Fast-paper test watched the latest session from the open" in {x["check"] for x in cs}
 print("feed freshness audit ok")

@@ -86,6 +86,18 @@ def feed_current(last, now):
     return ok, f"newest session {last}" + ("" if lag == 0 else f", {lag} finished session{'s' if lag > 1 else ''} behind")
 
 
+def fast_paper_on_time(led, now):
+    """(ok, detail) for the full-speed paper test. CEO 2026-12-27: GitHub started its 9:20 ET slot 5-8 hours late every
+    day of 12-21..12-25, so it logged afternoons as quiet sessions while every run was green. Warn when the newest
+    finished session is missing or was only watched from a late start."""
+    sessions = led.get("sessions") or {}
+    last = max(sessions) if sessions else ""
+    ok, detail = feed_current(last, now)
+    if last and "started late" in str(sessions[last]):
+        ok, detail = False, f"{last} was watched only from a late start ({str(sessions[last])[:80]})"
+    return ok, detail
+
+
 def run(now=None):
     now = now or datetime.now(timezone.utc)
     sig = load(D("docs", "data", "claudebot-signal.json"), {})
@@ -407,6 +419,8 @@ def run(now=None):
                        ("Fast-paper top list is current", (tpr.get("liveTopList") or {}).get("asOf") or "")):
         ok, detail = feed_current(last, now)
         t.check("planner", name, ok, detail, level="warn")
+    ok, detail = fast_paper_on_time(load(D("docs", "data", "claudebot-fast-paper.json"), {}), now)
+    t.check("planner", "Fast-paper test watched the latest session from the open", ok, detail, level="warn")
     reports.append(t.done())
 
     # ---------------- CEO summary
