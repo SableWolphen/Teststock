@@ -19,12 +19,24 @@ const el=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=text
 const money=n=>n==null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
 const fmt=n=>n==null?'—':Number(n).toFixed(2);
 function safeLink(url){try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null}catch{return null}}
+// Pull the latest committed research directly. Pages may lag Actions-generated commits.
+const liveReport='https://raw.githubusercontent.com/SableWolphen/Teststock/main/docs/data/catalyst-intelligence.json';
+async function readReport(url){
+ const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(5000)});
+ if(!r.ok)throw Error('Report unavailable');
+ const d=await r.json();
+ if(d.mode!=='FORWARD_PAPER_ONLY'||d.action!=='NO_ACTION'||d.liveOrdersEnabled!==false||
+    !Number.isFinite(Date.parse(d.generatedAt))||!d.coverage||!d.summary||!d.sources||
+    !Array.isArray(d.events)||!Array.isArray(d.decisions))throw Error('Invalid research report');
+ return d;
+}
 async function load(){
  const button=$('refresh');button.disabled=true;
  try{
-  const r=await fetch('data/catalyst-intelligence.json',{cache:'no-store'});if(!r.ok)throw Error();
-  const d=await r.json();if(d.mode!=='FORWARD_PAPER_ONLY'||d.action!=='NO_ACTION'||d.liveOrdersEnabled!==false)throw Error();
-  $('status').textContent='Last collected '+new Date(d.generatedAt).toLocaleString()+(Date.now()-Date.parse(d.generatedAt)>15*60000?' · Report is more than 15 minutes old':'')+' · '+d.elapsedMs+' ms scan';
+  let d,source='latest repository report';
+  try{d=await readReport(liveReport+'?t='+Date.now());}
+  catch{d=await readReport('data/catalyst-intelligence.json');source='deployed snapshot (latest repository report unavailable)';}
+  $('status').textContent='Last collected '+new Date(d.generatedAt).toLocaleString()+(Date.now()-Date.parse(d.generatedAt)>15*60000?' · Report is more than 15 minutes old':'')+' · '+d.elapsedMs+' ms scan · '+source;
   $('status').className='';$('metrics').replaceChildren();
   for(const [label,value] of [['Classified events',d.coverage.classified],['Paper trades closed',d.summary.closed],['Paper net P&L',d.summary.closed?money(d.summary.netUsd):'—'],['Profit factor',fmt(d.summary.profitFactor)],['Unknown exits',d.summary.unknown],['Sessions',d.summary.distinctSessions]]){
    const card=el('div','','card');card.append(el('span',label,'muted'),el('strong',String(value)));$('metrics').append(card);

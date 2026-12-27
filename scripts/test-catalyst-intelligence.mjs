@@ -69,3 +69,28 @@ test('conflicting adverse news forbids a paper entry',()=>{
  const r=updateLedger([], [event,adverse],qs,bs,NOW,clock,true);
  assert.equal(r.trades.length,0);assert.equal(r.decisions[0].reason,'CONFLICTING_ADVERSE_HEADLINE');
 });
+
+test('dashboard loads repository report, then fallback, and rejects unsafe or malformed input',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {runInNewContext}=await import('node:vm');
+ const html=await readFile(new URL('../docs/catalyst-intelligence.html',import.meta.url),'utf8');
+ const code=html.split('<script type="module">')[1].split('</script>')[0].replace(';load();',';');
+ const valid={generatedAt:iso(NOW),elapsedMs:450,mode:'FORWARD_PAPER_ONLY',action:'NO_ACTION',liveOrdersEnabled:false,coverage:{classified:0},summary:{closed:0,unknown:0,distinctSessions:0},sources:{news:'OK'},events:[],decisions:[]};
+ for(const [responses,expected,count] of [
+  [[valid],'latest repository report',1],
+  [[null,valid],'deployed snapshot',2],
+  [[null,null],'Research report is unavailable',2],
+  [[{...valid,liveOrdersEnabled:true},null],'Research report is unavailable',2],
+  [[{...valid,generatedAt:'invalid'},valid],'deployed snapshot',2]
+ ]){
+  const nodes=new Map(),urls=[];
+  const node=()=>({textContent:'',className:'',disabled:false,append(){},replaceChildren(){},addEventListener(){}});
+  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)},createElement:node};
+  await runInNewContext(code+'\nload()',{document,AbortSignal:{timeout:()=>undefined},fetch:async url=>{const val=responses[urls.length];urls.push(url);return {ok:!!val,json:async()=>val}}});
+  assert.ok(nodes.get('status').textContent.includes(expected));
+  assert.equal(nodes.get('refresh').disabled,false);
+  assert.equal(urls.length,count);
+  assert.match(urls[0],/^https:\/\/raw\.githubusercontent\.com\/SableWolphen\/Teststock\/main\/docs\/data\/catalyst-intelligence\.json\?t=/);
+  if(count===2)assert.equal(urls[1],'data/catalyst-intelligence.json');
+ }
+});
