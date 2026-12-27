@@ -2,18 +2,47 @@ name: ClaudeBot full-speed paper test
 # Board 2026-12-19 ("do whatever makes the most"): trades the Top-pick 'tick' list at 5-minute speed on the repo's
 # Alpaca PAPER account (no real money). One bracket order a session, sold by 15:40 ET. Never touches Robinhood.
 # Two morning triggers: 13:20 UTC is 9:20 ET in summer, 14:20 UTC is 9:20 ET in winter; the wrong one exits at once.
+# CEO 2026-12-27: GitHub started those scheduled runs 5-8 hours late every day of 12-21..12-25, so the test never saw
+# a morning. Now every run ends by dispatching a `wait` run, which sleeps (handing off before the 6-hour job limit)
+# until 9:20 ET on the next trading day and then dispatches the trade run. workflow_dispatch starts at once. The cron
+# lines stay as a backup that restarts the chain if it ever breaks; a late trade run just records a late start.
 on:
   schedule:
     - cron: '20 13 * * 1-5'
     - cron: '20 14 * * 1-5'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'trade (watch today and paper-trade) or wait (sleep until the next 9:20 ET, then start trade)'
+        required: false
+        default: trade
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: claudebot-fast-paper
   cancel-in-progress: false
 jobs:
+  wait:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'wait' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - id: w
+        run: python claudebot/fast_paper.py wait
+      - name: Start the next run (trade at 9:20 ET, or a fresh waiting run)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS -f -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/claudebot-fast-paper.yml/dispatches" \
+            -d '{"ref":"main","inputs":{"mode":"${{ steps.w.outputs.next }}"}}' && echo "dispatched ${{ steps.w.outputs.next }}"
   trade:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.mode != 'wait' }}
     runs-on: ubuntu-latest
     timeout-minutes: 358
     outputs:
@@ -55,3 +84,15 @@ jobs:
           git commit -m "ClaudeBot full-speed paper test: ${{ needs.trade.outputs.day }}"
           for i in 1 2 3 4 5; do git pull --rebase -X theirs origin main && git push origin HEAD:main && exit 0; sleep $((i*5)); done
           exit 1
+  next:
+    needs: [trade, close]
+    if: ${{ always() && needs.trade.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the waiting run for the next trading day
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS -f -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/claudebot-fast-paper.yml/dispatches" \
+            -d '{"ref":"main","inputs":{"mode":"wait"}}' && echo "dispatched wait"

@@ -118,4 +118,20 @@ src = open(os.path.join(HERE, "fast_paper.py")).read()
 for bad in ("mcp__", "robinhood_", "place_equity", "\"https://api.alpaca.markets"):
     assert bad not in src, bad
 assert fp.PAPER == "https://paper-api.alpaca.markets"
+# --- wait chain (CEO 2026-12-27): sleeps to 9:20 ET on the next trading day, hands off before GitHub's 6-hour limit
+ET = fp.ET
+at = lambda *a: datetime(*a, tzinfo=ET)
+assert fp.wait_plan(at(2026, 12, 28, 9, 0)) == ("trade", 1200.0)                 # Monday morning: 20 min to go
+assert fp.wait_plan(at(2026, 12, 28, 9, 50)) == ("trade", 0.0)                   # already open: trade at once
+assert fp.wait_plan(at(2026, 12, 28, 6, 0)) == ("trade", 200 * 60.0)             # 3h20 to go: one sleep
+assert fp.wait_plan(at(2026, 12, 28, 16, 0)) == ("wait", fp.RELAY_MIN * 60.0)    # after the close: relay overnight
+assert fp.wait_plan(at(2026, 12, 29, 4, 0)) == ("trade", 320 * 60.0)
+assert fp.wait_plan(at(2026, 12, 26, 12, 0))[0] == "wait"                       # Saturday: relay through the weekend
+assert fp.wait_plan(at(2026, 12, 31, 15, 30)) == ("wait", fp.RELAY_MIN * 60.0)   # too late to enter today
+assert fp.wait_plan(at(2027, 1, 1, 6, 0))[0] == "wait"                          # New Year's Day holiday: wait for Jan 4
+assert fp.wait_plan(at(2027, 1, 4, 5, 0)) == ("trade", 260 * 60.0)
+assert fp.wait_plan(at(2026, 12, 24, 12, 15)) == ("wait", fp.RELAY_MIN * 60.0)    # early close: last entry 12:10 ET
+assert fp.wait_plan(at(2026, 12, 24, 12, 5)) == ("trade", 0.0)
+wf = open(os.path.join(os.path.dirname(HERE), ".github", "workflows", "claudebot-fast-paper.yml")).read()
+assert "fast_paper.py wait" in wf and "claudebot-fast-paper.yml/dispatches" in wf and "mode" in wf
 print("fast-paper ok")

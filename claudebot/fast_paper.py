@@ -48,6 +48,8 @@ NOTIONAL = 1000.0          # buys whole shares worth about this much (paper); re
 LAST_ENTRY_HM = (15, 10)   # the backtest never enters in the last 30 minutes before its 15:40 exit
 EXIT_HM = (15, 40)
 MIN_EDGE = 0.001           # skip a target within 0.1% of the price: nothing left to gain
+START_HM = (9, 20)         # the trade run should be watching before the 9:30 open (gap rules fire on the first bar)
+RELAY_MIN = 330            # a waiting run sleeps at most this long, then hands off (GitHub jobs stop at 6 hours)
 
 
 # ------------------------------------------------------------------ plumbing
@@ -212,6 +214,37 @@ def exit_client_id(entry_cid):
 
 
 # ------------------------------------------------------------------ broker steps
+def wait_plan(now):
+    """CEO 2026-12-27: GitHub started every scheduled 9:20 ET run of this test 5-8 hours late (12-21..12-25), so the
+    test never saw a morning. A chain of `wait` runs started by workflow_dispatch (which GitHub starts at once) now
+    sleeps until START_HM ET on the next trading day and then dispatches the trade run. Pure: returns
+    (next_mode, sleep_seconds). next_mode 'trade' = dispatch the trade run after sleeping; 'wait' = hand off to a
+    fresh waiting run (a job can't sleep past 6 hours). Holidays and early closes come from mktcal."""
+    import mktcal
+    loc = now.astimezone(ET)
+    d = loc.date()
+    while True:
+        if mktcal.is_trading_day(d):
+            target = datetime.combine(d, datetime.min.time(), ET).replace(hour=START_HM[0], minute=START_HM[1])
+            last_entry = min(LAST_ENTRY_HM[0] * 60 + LAST_ENTRY_HM[1], mktcal.close_minute(d) + 60 - 50)  # CT -> ET
+            end = datetime.combine(d, datetime.min.time(), ET) + timedelta(minutes=last_entry)
+            if now < end:
+                break
+        d += timedelta(days=1)
+    secs = max(0.0, (target - now).total_seconds())
+    if secs <= RELAY_MIN * 60:
+        return "trade", secs
+    return "wait", float(RELAY_MIN * 60)
+
+
+def wait():
+    nxt, secs = wait_plan(datetime.now(timezone.utc))
+    print(f"sleeping {secs / 60:.0f} min, then dispatching a {nxt} run")
+    time.sleep(secs)
+    output(next=nxt)
+    return 0
+
+
 def session_today():
     d = et_now().date().isoformat()
     cal = http("GET", f"{PAPER}/v2/calendar?start={d}&end={d}") or []
@@ -316,6 +349,8 @@ def run(max_minutes=350):
     pcs = prev_closes(syms, day)
     print(f"{day}: watching {len(top)} pairs ({why}): " + ", ".join(r["name"] for r in top))
     status = "no signal from the top list"
+    if hm(now) > 9 * 60 + 35:  # missed the first bar: say so, so a late start is never read as a quiet morning
+        status += f" (watched only from {now:%H:%M} ET: the run started late)"
     while True:
         now = et_now()
         if hm(now) >= last_entry or time.time() - t0 > max_minutes * 60:
@@ -406,6 +441,8 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "run":
         sys.exit(run())
+    if cmd == "wait":
+        sys.exit(wait())
     if cmd == "close":
         sys.exit(close(os.environ.get("TRADE_STATUS", ""), os.environ.get("TRADE_DAY", "")))
-    print("usage: fast_paper.py run|close"); sys.exit(2)
+    print("usage: fast_paper.py run|close|wait"); sys.exit(2)
