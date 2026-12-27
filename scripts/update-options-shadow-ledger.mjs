@@ -30,10 +30,20 @@ const get=async u=>{
 };
 const quoteSource=createOptionQuoteSource({get,mode:process.env.ALPACA_OPTIONS_FEED||'auto',onFallback:()=>console.warn('OPRA unavailable; indicative quotes are research-only and cannot qualify for admission.')});
 
+const exactQuotes=new Map();
+async function collectQuotes(rows){
+ const symbols=[...new Set(rows.map(x=>x.contract).filter(Boolean))];
+ for(let i=0;i<symbols.length;i+=100){
+   const batch=symbols.slice(i,i+100);
+   try{
+     const {raw,feed}=await quoteSource.contracts(batch);
+     for(const symbol of batch)if(raw.snapshots?.[symbol])exactQuotes.set(symbol,{snapshot:raw.snapshots[symbol],feed});
+   }catch{console.warn('Exact quote batch unavailable. Missing observations will remain unverified.');}
+ }
+}
 async function liveSnapshotFor(underlying,contract){
   try{
-    const {raw,feed}=await quoteSource.chain(underlying);
-    const s=(raw.snapshots||{})[contract];
+    const {snapshot:s,feed}=exactQuotes.get(contract)||{};
     if(!s)return null;
     const qx=s.latestQuote||s.latest_quote||{};
     const bid=Number(qx.bp??qx.bid_price??0),ask=Number(qx.ap??qx.ask_price??0);
@@ -55,6 +65,7 @@ const nowIso=new Date().toISOString(),todayIso=nowIso.slice(0,10);
 const marketSession=newYorkSession(nowIso);
 
 const openTrades=ledger.trades.filter(x=>x.status==='OPEN');
+await collectQuotes(openTrades);
 for(const trade of openTrades){
   const snapshot=await liveSnapshotFor(trade.underlying,trade.contract);
   const observedAt=new Date().toISOString();
@@ -66,7 +77,9 @@ for(const trade of openTrades){
 const allowNew=String(process.env.SHADOW_OPEN_NEW||'true').toLowerCase()!=='false';
 // Re-query exact contracts before opening; scan scores are context, never entry quotes.
 const freshCandidates=[];
-if(allowNew&&marketSession.entryAllowed)for(const candidate of (scan.paperCandidates??scan.candidates??[]).slice(0,50)) {
+const shortlist=allowNew&&marketSession.entryAllowed?(scan.paperCandidates??scan.candidates??[]).slice(0,50):[];
+await collectQuotes(shortlist);
+for(const candidate of shortlist) {
   const quote=await liveSnapshotFor(candidate.underlying,candidate.contract);
   if(quote&&affordable(quote)&&validOptionQuote(quote,new Date().toISOString()))freshCandidates.push({...candidate,bid:quote.bid,ask:quote.ask,oneContractPremiumDollars:quote.ask*100,quoteAt:quote.quoteAt,quoteFeed:quote.feed});
 }
