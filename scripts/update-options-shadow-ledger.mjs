@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import {createOptionQuoteSource} from './options-quote-source.mjs';
 import {openNewShadowTrades,resolveOptionShadowTrade,summarizeShadowTrades,newYorkSession,validOptionQuote} from './options-shadow-engine.mjs';
 
 // Phase 1 of the options shadow-evidence pipeline (2026-09-25, user-requested: a real,
@@ -17,7 +18,7 @@ const get=async u=>{
   for(let attempt=0;attempt<5;attempt++){
     const r=await fetch(u,{headers,redirect:'error',signal:AbortSignal.timeout(8000)});
     if(r.ok)return r.json();
-    lastError=new Error(`Alpaca HTTP ${r.status}`);
+    lastError=Object.assign(new Error(`Alpaca HTTP ${r.status}`),{status:r.status});
     if(r.status!==429&&r.status<500)throw lastError;
     const retryAfter=Number(r.headers.get('retry-after')||0);
     const waitMs=retryAfter>0?retryAfter*1000:Math.min(20000,1000*(2**attempt));
@@ -26,17 +27,11 @@ const get=async u=>{
   }
   throw lastError;
 };
-const feed=process.env.ALPACA_OPTIONS_FEED||'indicative';
-const snapshotCache=new Map();
+const quoteSource=createOptionQuoteSource({get,mode:process.env.ALPACA_OPTIONS_FEED||'auto',onFallback:()=>console.warn('OPRA unavailable; indicative quotes are research-only and cannot qualify for admission.')});
 
 async function liveSnapshotFor(underlying,contract){
   try{
-    let raw=snapshotCache.get(underlying);
-    if(!raw){
-      const q=new URLSearchParams({feed,limit:'1000'});
-      raw=await get(`https://data.alpaca.markets/v1beta1/options/snapshots/${underlying}?${q}`);
-      snapshotCache.set(underlying,raw);
-    }
+    const {raw,feed}=await quoteSource.chain(underlying);
     const s=(raw.snapshots||{})[contract];
     if(!s)return null;
     const qx=s.latestQuote||s.latest_quote||{};
@@ -91,6 +86,7 @@ ledger.trades.push(...newTrades);
 const terminalOptionTrades=ledger.trades.filter(t=>t.status!=='OPEN').slice(-20000);const openOptionTrades=ledger.trades.filter(t=>t.status==='OPEN').slice(-3000);ledger.trades=[...terminalOptionTrades,...openOptionTrades];
 ledger.generatedAt=new Date().toISOString();
 ledger.summary=summarizeShadowTrades(ledger.trades);
+ledger.quoteData=quoteSource.status();
 ledger.rules=[
   'Paper-only: no order is ever placed by this script. Tracks up to five highest-scoring live-lane-eligible WEEKLY/STANDARD contracts per New York trading day, with at most one contract per underlying and subject to the active whole-contract premium cap.',
   'Resolution uses real live Alpaca option quotes for the exact same contract, re-queried on every run -- never fabricates an outcome from missing data. If a contract has no snapshot data at/after its expiry, it is marked UNKNOWN rather than guessed WIN/LOSS.',
