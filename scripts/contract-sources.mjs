@@ -81,11 +81,15 @@ async function defense(read){
  return rows;
 }
 export async function collect(now,prior,read,samKey,ua){
- if(prior?.version===3&&now>=prior.at&&now-prior.at<15*60000&&prior.samConfigured===!!samKey)return prior;
+ if(prior?.version===4&&now>=prior.at&&now-prior.at<15*60000&&prior.samConfigured===!!samKey)return prior;
  const status={},rows=[];
  const attempt=async(key,fn)=>{
-  try{const out=await fn();status[key]='OK · '+out.length;rows.push(...out)}
-  catch{status[key]='Unavailable'}
+  try{const out=await fn();status[key]='OK · '+out.length;rows.push(...out.map(r=>({...r,feed:key,collected:now})))}
+  catch{
+   const cached=(prior?.rows||[]).filter(r=>r.feed===key&&r.collected<=now&&now-r.collected<day);
+   status[key]=cached.length?'Unavailable · cached '+new Date(cached[0].collected).toISOString():'Unavailable';
+   rows.push(...cached.map(r=>({...r,stale:true})));
+  }
  };
  const us='https://api.usaspending.gov/api/v2/search/spending_by_transaction/';
  const query=(start,end)=>({filters:{award_type_codes:['A','B','C','D'],time_period:[{start_date:date(now-start*day),end_date:date(now-end*day)}]},fields:['Award ID','Mod','Recipient Name','Action Date','Transaction Amount','Awarding Agency','Award Type'],sort:'Transaction Amount',order:'desc',limit:100,page:1});
@@ -101,7 +105,12 @@ export async function collect(now,prior,read,samKey,ua){
    await new Promise(resolve=>setTimeout(resolve,700));
   }
  }
- const jobs=[attempt('Defense',()=>defense(read)),attempt('USAspending',async()=>spending(await read(us,query(6,0)))),
+ const jobs=[attempt('Defense',()=>defense(read)),attempt('USAspending',async()=>{
+  try{return spending(await read(us,query(6,0)))}catch{
+   await new Promise(resolve=>setTimeout(resolve,1000));
+   return spending(await read(us,query(4,0)));
+  }
+ }),
  attempt('Delayed defense',historical)];
  if(samKey)jobs.push(attempt('SAM.gov',async()=>sam(await read('https://api.sam.gov/opportunities/v2/search?'+new URLSearchParams({api_key:samKey,ptype:'a',postedFrom:md(now-3*day),postedTo:md(now),limit:100,offset:0})))));
  else status['SAM.gov']='Key missing';
@@ -123,10 +132,10 @@ export async function collect(now,prior,read,samKey,ua){
  }
  status['SEC annual revenue']=ua?Object.values(revenues).filter(Boolean).length+' of '+Object.keys(revenues).length+' matched issuers':'Contact missing';
  rows.sort((a,b)=>Number(!!b.symbol)-Number(!!a.symbol)||String(b.date).localeCompare(String(a.date))||b.usd-a.usd);
- return {version:3,at:now,samConfigured:!!samKey,status,rows};
+ return {version:4,at:now,samConfigured:!!samKey,status,rows};
 }
 export function awardEvents(report,now){
- return (report?.rows||[]).filter(r=>r.source==='Defense'&&r.kind==='Announced value'&&r.symbol&&r.usd&&r.pct>0&&/T.*Z$/.test(r.date)&&Date.parse(r.date)<=now&&now-Date.parse(r.date)<=1800000)
+ return (report?.rows||[]).filter(r=>!r.stale&&r.source==='Defense'&&r.kind==='Announced value'&&r.symbol&&r.usd&&r.pct>0&&/T.*Z$/.test(r.date)&&Date.parse(r.date)<=now&&now-Date.parse(r.date)<=1800000)
  .map(r=>({id:r.url+'#'+r.symbol,category:'DEFENSE_ANNOUNCEMENT',headline:r.recipient+' · $'+r.usd,source:r.source,createdAt:r.date,discoveredAt:new Date(now).toISOString(),url:r.url,symbols:[r.symbol],eligibleForPaper:true}));
 }
 export function publicReader(ua){

@@ -138,3 +138,7 @@ test('Multiline awards, shared ceilings and a delayed agency retry',async()=>{
  },null,null);
  assert.equal(result.status['Delayed defense'],'OK · 1');assert.equal(attempts,2);
 });
+test('Stale disclosures cannot enter paper observations',()=>{
+ const r={source:'Defense',kind:'Announced value',date:stamp,usd:100,pct:0.5,symbol:'LMT',stale:true};
+ assert.equal(awardEvents({rows:[r]},NOW).length,0);
+});
